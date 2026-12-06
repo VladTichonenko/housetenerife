@@ -2242,9 +2242,12 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
     // Онлайн-чат: любая подборка из нескольких объектов формируется только из
     // реальных записей каталога. Промпт модели здесь не является защитой:
     // финальный ответ не может содержать выдуманные карточки или ссылку на главную.
+    // Не форсируем «пустой каталог», пока воронка ещё не готова к подборке (нет бюджета/финансов).
     if (
       String(options.chatId || '').startsWith('web:') &&
       !postPickStage &&
+      (dialog.hasBudget || dialog.ignoreBudget) &&
+      (dialog.financeReadyForListings || dialog.ignoreBudget) &&
       webchatListingsNeedCatalogReply(reply)
     ) {
       const requestedBedrooms = extractRequestedBedroomCount(dialog.allUserText);
