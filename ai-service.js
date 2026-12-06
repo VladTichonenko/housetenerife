@@ -1127,16 +1127,28 @@ function buildDeterministicListingsReply(urls, lang, dialog, avoidUrls = [], fal
         continue;
       }
       const localized = getLocalizedItem(item, lang);
-      const share = fallbackMeta.canonicalSiteOnly
+      let share = fallbackMeta.canonicalSiteOnly
         ? localized.url || item.url || ''
         : getShareUrl(item, lang);
+      if (share && !/^https?:\/\//i.test(share) && /^\/?(?:[a-z]{2}\/)?property\//i.test(share)) {
+        share = `https://housetenerife.eu/${String(share).replace(/^\/+/, '')}`;
+      }
       if (
         fallbackMeta.canonicalSiteOnly &&
         !/^https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?property\/[a-z0-9-]+\/?$/i.test(
           share
         )
       ) {
-        continue;
+        // Fallback to share URL before skipping the card entirely.
+        const alt = getShareUrl(item, lang);
+        if (
+          alt &&
+          /^https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?property\/[a-z0-9-]+\/?$/i.test(alt)
+        ) {
+          share = alt;
+        } else {
+          continue;
+        }
       }
       if (!share || seen.has(share)) continue;
       seen.add(share);
@@ -2229,7 +2241,7 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
             fallback.usedLastResortTypeFallback
           );
         }
-        const catalogFallback =
+        let catalogFallback =
           readyForCatalogFallback && urlsForRepair.length
             ? buildDeterministicListingsReply(
                 urlsForRepair,
@@ -2239,6 +2251,15 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
                 { ...fallbackMeta, canonicalSiteOnly: true }
               )
             : '';
+        if (!catalogFallback && readyForCatalogFallback && urlsForRepair.length) {
+          catalogFallback = buildDeterministicListingsReply(
+            urlsForRepair,
+            userLanguage,
+            dialog,
+            recentUrls,
+            { ...fallbackMeta, canonicalSiteOnly: false }
+          );
+        }
         // Детерминированная подборка на целевом языке — доверяем билдеру
         // (заголовки карточек могут содержать ES «Villa en…»).
         reply = catalogFallback || buildLanguageSafetyReply(userLanguage);
@@ -2320,13 +2341,58 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
         );
       }
 
-      const safe = buildDeterministicListingsReply(
+      let safe = buildDeterministicListingsReply(
         urlsForRepair,
         userLanguage,
         dialog,
         recentUrls,
         { ...fallbackMeta, canonicalSiteOnly: true }
       );
+      // EN/локали без urls.en иногда дают relative/share URL — не режем всю подборку.
+      if (!safe && urlsForRepair.length) {
+        safe = buildDeterministicListingsReply(
+          urlsForRepair,
+          userLanguage,
+          dialog,
+          recentUrls,
+          { ...fallbackMeta, canonicalSiteOnly: false }
+        );
+      }
+      if (!safe) {
+        const budget = dialog.ignoreBudget
+          ? { minPrice: null, maxPrice: null }
+          : dialog.budget && (dialog.budget.minPrice != null || dialog.budget.maxPrice != null)
+            ? dialog.budget
+            : extractBudgetRange(dialog.allUserText);
+        const loose = searchForContext(
+          buildCatalogSearchQuery(conversationHistory) || dialog.allUserText,
+          8,
+          {
+            minPrice: budget.minPrice,
+            maxPrice: budget.maxPrice,
+            priceTarget: dialog.ignoreBudget ? null : derivePriceTarget(budget),
+            propertyTypes: dialog.propertyTypes,
+            businessSectors: dialog.businessSectors,
+            macroRegions: dialog.macroRegions,
+            microAreaGroupIds: [],
+            microDetection: null,
+            lang: userLanguage,
+            contextText: dialog.allUserText,
+            allowBudgetFallback: true,
+            allowTypeFamilyFallback: true,
+          }
+        );
+        const looseUrls = Array.isArray(loose.urls) ? loose.urls : [];
+        if (looseUrls.length) {
+          safe = buildDeterministicListingsReply(
+            looseUrls,
+            userLanguage,
+            dialog,
+            recentUrls,
+            { ...fallbackMeta, canonicalSiteOnly: false, usedAreaFallback: true }
+          );
+        }
+      }
       if (safe) {
         console.warn(
           '⚠️ Webchat-подборка заменена на проверенные карточки каталога с отдельной ссылкой у каждого объекта'
