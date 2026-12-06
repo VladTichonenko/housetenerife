@@ -2193,7 +2193,23 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
       }
       if (replyMismatchesLanguage(reply, userLanguage)) {
         console.error(`🛑 Ответ на неверном языке заблокирован (${userLanguage})`);
-        reply = buildLanguageSafetyReply(userLanguage);
+        // Если есть реальный каталог — лучше отдать подборку, чем «could not format».
+        const catalogFallback =
+          !postPickStage &&
+          (dialog.hasBudget || dialog.ignoreBudget) &&
+          urlsForRepair.length
+            ? buildDeterministicListingsReply(
+                urlsForRepair,
+                userLanguage,
+                dialog,
+                recentUrls,
+                fallbackMeta
+              )
+            : '';
+        reply =
+          catalogFallback && !replyMismatchesLanguage(catalogFallback, userLanguage)
+            ? catalogFallback
+            : buildLanguageSafetyReply(userLanguage);
       }
     }
 
