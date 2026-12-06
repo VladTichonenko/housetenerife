@@ -8,7 +8,7 @@ function catalog() {
 
 // RU/ES: /ru/property/… /es/property/… — EN: /property/… (без /en/, такого пути на сайте нет)
 const PROPERTY_URL_RE =
-  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
 
 /** Любая ссылка на housetenerife.eu (в т.ч. выдуманные /objekt/123). */
 const ANY_HT_URL_RE =
@@ -47,15 +47,30 @@ function rebuildUrlIndex() {
   urlIndex = new Map();
   slugIndex = new Map();
   const data = catalog().load();
+  /** @type {Map<string, object[]>} */
+  const byListingNum = new Map();
   for (const item of data.items) {
     const candidates = new Set([item.url, ...(item.urls ? Object.values(item.urls) : [])].filter(Boolean));
     for (const u of candidates) {
       const key = normalizePropertyPath(u);
       if (key) urlIndex.set(key, item);
       const slug = propertySlugFromPath(key);
-      if (slug) slugIndex.set(slug, item);
+      if (slug) {
+        slugIndex.set(slug, item);
+        const listingId = listingIdFromSlug(slug);
+        if (listingId) {
+          const arr = byListingNum.get(listingId) || [];
+          arr.push(item);
+          byListingNum.set(listingId, arr);
+        }
+      }
     }
     if (item.id) urlIndex.set(String(item.id).toUpperCase(), item);
+  }
+  // Число из slug (2545) → объект, только если однозначное совпадение
+  for (const [num, items] of byListingNum.entries()) {
+    const unique = [...new Map(items.map((it) => [String(it.id || it.url).toUpperCase(), it])).values()];
+    if (unique.length === 1) urlIndex.set(num, unique[0]);
   }
 }
 
@@ -64,14 +79,15 @@ function ensureIndex() {
 }
 
 function listingIdFromSlug(slug) {
-  const m = String(slug || '').match(/-(\d{2,5})(?:-\d+)?$/);
+  // …-2545, …-2545-2 (дубль), …-2545-ru / …-2545-cs (язык в slug)
+  const m = String(slug || '').match(/-(\d{2,6})(?:-(?:\d+|[a-z]{2}))?$/i);
   return m ? m[1] : null;
 }
 
 function cleanHtPropertyUrl(raw) {
   const s = String(raw || '').trim();
   const m = s.match(
-    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[a-z0-9]+(?:-[a-z0-9]+)*/i
+    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[a-z0-9]+(?:-[a-z0-9]+)*/i
   );
   if (m) return m[0].replace(/\/+$/, '');
   return s.replace(/[.,;:!?)]+$/, '');
@@ -136,7 +152,7 @@ function repairKnownUrlSpacing(text) {
     .replace(/(housetenerife\.eu)\s*\/\s*/gi, '$1/')
     // Только доклейка кусков slug у /property/…, не «objekt/123 closest»
     .replace(
-      /(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[a-z0-9-]*)\s+([a-z0-9-]+\/?)/gi,
+      /(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[a-z0-9-]*)\s+([a-z0-9-]+\/?)/gi,
       '$1$2'
     );
 }
@@ -172,7 +188,7 @@ function splitGluedUrlTail(rawUrl) {
 
   // …/objekt/11223Whichone → …/objekt/11223 + Whichone
   const gluedDigits = url.match(
-    /^(https?:\/\/(?:www\.)?housetenerife\.eu\/(?:(?:ru|es|en|de|fr|pl|nl)\/)?[a-z]+\/\d{2,})([A-Za-zА-Яа-яЁё].*)$/i
+    /^(https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?[a-z]+\/\d{2,})([A-Za-zА-Яа-яЁё].*)$/i
   );
   if (gluedDigits) {
     return { url: gluedDigits[1], tail: gluedDigits[2] };
@@ -180,13 +196,13 @@ function splitGluedUrlTail(rawUrl) {
 
   // …/property/some-slug)Wilje  or …/slugWhichone  or …/slug/)Word
   const prop = original.match(
-    /^(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[a-z0-9-]+\/?)(?:\))([A-Za-zА-Яа-яЁё][\s\S]*)$/i
+    /^(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[a-z0-9-]+\/?)(?:\))([A-Za-zА-Яа-яЁё][\s\S]*)$/i
   );
   if (prop) {
     return { url: prop[1], tail: prop[2] };
   }
   const propCap = url.match(
-    /^(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[a-z0-9-]+\/?)\)?([A-ZА-ЯЁ][A-Za-zА-Яа-яЁё].*)$/
+    /^(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[a-z0-9-]+\/?)\)?([A-ZА-ЯЁ][A-Za-zА-Яа-яЁё].*)$/
   );
   if (propCap) {
     return { url: propCap[1], tail: propCap[2] };
@@ -527,7 +543,7 @@ function localizeUrlsInText(text, lang) {
   if (!text || typeof text !== 'string') return text;
   ensureIndex();
   return repairKnownUrlSpacing(text).replace(
-    /(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'{}]+)(\)?[A-Za-zА-Яа-яЁё][^\n]*)?/gi,
+    /(https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'{}]+)(\)?[A-Za-zА-Яа-яЁё][^\n]*)?/gi,
     (full, rawUrl, glued) => {
       const { url, tail } = splitGluedUrlTail(glued ? `${rawUrl}${glued}` : rawUrl);
       const item = findItemByUrl(url);

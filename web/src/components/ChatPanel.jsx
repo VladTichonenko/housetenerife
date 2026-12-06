@@ -209,6 +209,7 @@ export default function ChatPanel({
   const [sending, setSending] = useState(false);
   const [catchingUp, setCatchingUp] = useState(false);
   const [syncingHistory, setSyncingHistory] = useState(false);
+  const [creatingReport, setCreatingReport] = useState(false);
   const [error, setError] = useState('');
   const [catchUpDone, setCatchUpDone] = useState(false);
   const messagesEndRef = useRef(null);
@@ -248,6 +249,22 @@ export default function ChatPanel({
       setSyncingHistory(false);
     }
   }, [chatId, syncingHistory, load, showToast]);
+
+  const createDialogReport = useCallback(async () => {
+    if (!chatId || creatingReport) return;
+    setCreatingReport(true);
+    setError('');
+    try {
+      const data = await api.createChatReport(chatId);
+      showToast?.(data.message || 'Отчёт отправлен', data.waSent ? 'success' : 'error');
+    } catch (err) {
+      const msg = err.message || 'Не удалось создать отчёт';
+      setError(msg);
+      showToast?.(msg, 'error');
+    } finally {
+      setCreatingReport(false);
+    }
+  }, [chatId, creatingReport, showToast]);
 
   useEffect(() => {
     load();
@@ -504,17 +521,26 @@ export default function ChatPanel({
                 type="button"
                 className="btn btn--outline chat-panel__catchup-btn"
                 onClick={syncHistoryFromWhatsApp}
-                disabled={syncingHistory || catchingUp}
+                disabled={syncingHistory || catchingUp || creatingReport}
               >
                 {syncingHistory ? 'Собираю…' : 'Подтянуть историю'}
               </button>
             )}
+            <button
+              type="button"
+              className="btn btn--outline chat-panel__catchup-btn"
+              onClick={createDialogReport}
+              disabled={creatingReport || catchingUp || syncingHistory || loading}
+              title="Сформировать отчёт по диалогу и отправить менеджеру в WhatsApp"
+            >
+              {creatingReport ? 'Формирую отчёт…' : 'Создать отчёт'}
+            </button>
             {awaitingBot && (
               <button
                 type="button"
                 className="btn btn--primary chat-panel__catchup-btn"
                 onClick={handleEnableAiAndReply}
-                disabled={catchingUp || syncingHistory}
+                disabled={catchingUp || syncingHistory || creatingReport}
                 title={
                   pendingUserCount > 1
                     ? `Один ответ ИИ на ${pendingUserCount} сообщений клиента`

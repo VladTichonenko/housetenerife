@@ -15,11 +15,13 @@ const ISO3_TO_CODE = {
   fra: 'fr',
   ita: 'it',
   pol: 'pl',
+  ces: 'cs',
+  slk: 'cs',
   nld: 'nl',
   tur: 'tr',
 };
 
-const SUPPORTED_DETECT = ['ru', 'en', 'es', 'de', 'uk', 'pt', 'fr', 'it', 'pl', 'nl', 'tr'];
+const SUPPORTED_DETECT = ['ru', 'en', 'es', 'de', 'uk', 'pt', 'fr', 'it', 'pl', 'cs', 'nl', 'tr'];
 
 /** Короткие реплики — целые слова */
 const SHORT_REPLY = {
@@ -64,6 +66,13 @@ const SHORT_REPLY = {
   goedemorgen: 'nl',
   goedemiddag: 'nl',
   goedenavond: 'nl',
+  ano: 'cs',
+  ne: 'cs',
+  ahoj: 'cs',
+  děkuji: 'cs',
+  dekuji: 'cs',
+  prosím: 'cs',
+  prosim: 'cs',
 };
 
 const STOP_WORDS = {
@@ -128,6 +137,16 @@ const STOP_WORDS = {
     'mieszkanie', 'apartament', 'dom', 'willa', 'nieruchomość', 'nieruchomosc', 'obiekt', 'działka', 'dzialka',
     'budżet', 'budzet', 'cena', 'euro', 'tysięcy', 'tysiecy', 'milion',
     'teneryfa', 'tenerife', 'hiszpania', 'dubaj', 'marbella', 'barcelona', 'ibiza',
+  ]),
+  cs: new Set([
+    'ja', 'my', 'vy', 'ty', 'mi', 'nas', 'vas', 'me', 'te',
+    'a', 'v', 'na', 'z', 'do', 'od', 'pro', 'po', 'pri', 'bez', 'nebo', 'ale', 'ze', 'jak', 'kde', 'kdy', 'proc', 'kolik',
+    'ahoj', 'dobry', 'den', 'dekuji', 'prosim', 'ano', 'ne', 'ok',
+    'chci', 'chceme', 'hledam', 'hledame', 'potrebuji', 'zajima', 'zajima',
+    'koupit', 'investice', 'investovat', 'najem', 'bydlet', 'stehovani',
+    'byt', 'apartman', 'dum', 'vila', 'nemovitost', 'objekt', 'pozemek',
+    'rozpocet', 'cena', 'euro', 'tisic', 'milion',
+    'tenerife', 'spanelsko', 'dubaj', 'marbella', 'barcelona', 'ibiza',
   ]),
   nl: new Set([
     'ik', 'wij', 'we', 'jij', 'je', 'u', 'mij', 'ons', 'mijn', 'jouw', 'uw',
@@ -225,8 +244,18 @@ function detectByScript(text) {
   }
   // Немецкий ДО испанского: ü в für/würde раньше ошибочно давал ES
   if (/[äöüßÄÖÜ]/.test(text)) return 'de';
-  // Испанский ¿¡ñ ДО польского
+  // Испанский ¿¡ñ ДО польского / чешского
   if (/[ñÑ]/.test(text) || /[¿¡]/.test(text)) return 'es';
+  // Чешские уникальные буквы (ř ě ů ď ť ň) — до польского
+  if (/[řěůďťňŘĚŮĎŤŇ]/.test(text)) return 'cs';
+  if (
+    /[áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]/.test(text) &&
+    /\b(dobr[yý]|den|ahoj|d[eě]kuji|pros[ií]m|hled[aá]m|zaj[ií]m[aá]|nemovitost|byt|apartm[aá]n|rozpo[cč]et|koupit|investice)\b/i.test(
+      text
+    )
+  ) {
+    return 'cs';
+  }
   // Польские буквы без ó (ó общая с испанским)
   if (/[ąćęłńśźżĄĆĘŁŃŚŹŻ]/.test(text)) return 'pl';
   if (
@@ -446,6 +475,20 @@ function applyPolishMarkers(text, scores) {
   }
 }
 
+function applyCzechMarkers(text, scores) {
+  if (/[řěůďťň]/i.test(text)) scores.cs = (scores.cs || 0) + 5;
+  if (/[áčďéěíňóřšťúůýž]/i.test(text)) scores.cs = (scores.cs || 0) + 2;
+  if (
+    /\b(dobr[yý]\s+den|ahoj|d[eě]kuji|pros[ií]m|hled[aá]m|hled[aá]me|zaj[ií]m[aá]\s+m[eě]|nemovitost|byt|apartm[aá]n|rozpo[cč]et|koupit|investice|prosim|dekuji|zajima)\b/i.test(
+      text
+    )
+  ) {
+    scores.cs = (scores.cs || 0) + 4;
+    if (scores.es) scores.es = Math.max(0, scores.es - 2);
+    if (scores.pl) scores.pl = Math.max(0, scores.pl - 1);
+  }
+}
+
 function applyDutchMarkers(text, scores) {
   if (
     /\b(ik|wij|zoek|zoeken|appartement|woning|vastgoed|budget|investering|bedankt|graag|goedemorgen|willen|kopen|wonen|ge[iï]nteresseerd|object)\b/i.test(
@@ -631,6 +674,15 @@ function isStrongLanguageSignal(text, detectedLang) {
   if (/[ąćęłńóśźż]/i.test(body) && detectedLang === 'pl') {
     return true;
   }
+  if (/[řěůďťňáčďéíňóšťúýž]/i.test(body) && detectedLang === 'cs') {
+    return true;
+  }
+  if (
+    detectedLang === 'cs' &&
+    /\b(dobr[yý]|den|ahoj|hled[aá]m|zaj[ií]m[aá]|nemovitost|byt|pros[ií]m)\b/i.test(body)
+  ) {
+    return true;
+  }
   if (/[äöüß]/i.test(body) && detectedLang === 'de') return true;
   // FR: не голое é/ï (ES pasé, NL geïnteresseerd)
   if (/[çœæàâêëôùû]/i.test(body) && detectedLang === 'fr') return true;
@@ -721,6 +773,7 @@ function detectLanguageFromText(text) {
   applyFrenchMarkers(detectBody, scores);
   applyRussianMarkers(detectBody, scores);
   applyPolishMarkers(detectBody, scores);
+  applyCzechMarkers(detectBody, scores);
   applyDutchMarkers(detectBody, scores);
   applyPortugueseMarkers(detectBody, scores);
   applyItalianMarkers(detectBody, scores);
@@ -779,6 +832,14 @@ function isContactGateMessage(text) {
  * Resolve the reply language from CLIENT messages only.
  * Ambiguous short messages inherit the latest substantive client language,
  * not a possibly corrupted sticky value.
+ *
+ * Приоритет (жёсткое правило):
+ * 1) явная просьба сменить язык («на русском», «in English»);
+ * 2) язык ТЕКУЩЕГО сообщения, если сигнал сильный
+ *    (номер +34 / sticky es НЕ важнее русского текста клиента);
+ * 3) sticky / последний содержательный язык истории;
+ * 4) fallback: телефон (WA / номер с сайта) → язык страницы (webchat) → en.
+ * Короткие ok/yes/да язык не переключают.
  */
 function resolveConversationLanguage({
   sticky = null,
@@ -797,18 +858,23 @@ function resolveConversationLanguage({
 
   if (!current) return historyLanguage || sticky || fallback || 'en';
 
-  // Name/phone gate of the website chat: language comes from the page, not the text.
+  // Форма имя+телефон: в самом тексте языка нет → телефон / страница (fallback)
   if (isContactGateMessage(current)) {
     return fallback || sticky || historyLanguage || 'en';
   }
 
-  // «English please» / «по-немецки пожалуйста» — явная просьба важнее sticky языка страницы
+  // «English please» / «по-немецки пожалуйста» — явная просьба важнее sticky и телефона
   const explicitRequest = detectExplicitLanguageRequest(current);
   if (explicitRequest) return explicitRequest;
 
   const detected = detectLanguageFromText(current);
   if (isAmbiguousShortReply(current) || isMostlyPlaceName(current) || isBudgetAmountReply(current)) {
     return historyLanguage || sticky || fallback || detected || 'en';
+  }
+
+  // Сильный сигнал из текста всегда побеждает язык номера (+34→es, но пишет по-русски → ru)
+  if (detected && isStrongLanguageSignal(current, detected)) {
+    return detected;
   }
 
   if (sticky && detected !== sticky && !isStrongLanguageSignal(current, detected)) {
@@ -827,6 +893,7 @@ function getLanguageName(langCode) {
     it: 'Итальянский',
     pt: 'Португальский',
     pl: 'Польский',
+    cs: 'Чешский',
     nl: 'Нидерландский',
     tr: 'Турецкий',
     uk: 'Украинский',

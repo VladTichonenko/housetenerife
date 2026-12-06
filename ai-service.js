@@ -512,6 +512,7 @@ ${dialog.hasBudget ? `- ⛔ Бюджет / размер инвестиций у�
 - Если диалог уже идёт и клиент *не* поздоровался в текущем сообщении — НЕ пиши снова «Привет» / не представляйся заново.
 - Никогда не обещай «пришлю через пару минут / позже / через 90 секунд». Если пора показывать объекты — показывай их в этом же ответе. Если рано — задай следующий вопрос.
 - Названия районов и городов копируй БУКВАЛЬНО из блока критериев / каталога (латиница: Costa Adeje, Los Cristianos, Las Américas, Golf del Sur, El Médano, Sant Antoni). Не транслитерируй («Лос Кристианос», «Коста Адеже») и не искажай орфографию.
+- География Тенерифе: La Caleta / Mirador del Golf / Adeje Golf = Costa Adeje (юг-запад). Caletillas / Candelaria / Güímar — восток острова, НЕ рядом с Adeje. Не путай эти места.
 - Запрещено: «благодарим за обращение», «запрос передан», «уважаемый клиент», «чем могу помочь» без продолжения.
 - 2–5 коротких строк + список объектов, когда пора.`
       : `**CONVERSATION RULES (mandatory):**
@@ -524,15 +525,15 @@ ${blocks.conversation}`;
     pageFocus || hasLinkedProperty
       ? salesLang === 'ru'
         ? pageFocus
-          ? `**ЧАТ НА СТРАНИЦЕ ОБЪЕКТА:** Клиент открыл чат на карточке ЭТОГО объекта. В блоке ниже — данные карточки. Отвечай только про него. ЗАПРЕЩЕНО слать подборку других объектов / «какой ближе?». Другие варианты — только если клиент ЯВНО попросил сравнить или подобрать похожие. URL копируй из блока.`
-          : `**ОБЪЕКТ ПО ССЫЛКЕ:** В блоке ниже — карточка из каталога по ссылке клиента. Расскажи по этим данным (цена, тип, район, 2–3 факта). Не выдумывай. Не предлагай другие объекты, пока клиент не попросит похожие. URL копируй из блока.`
+          ? `**ЧАТ НА СТРАНИЦЕ ОБЪЕКТА:** Клиент на карточке ЭТОГО объекта. Отвечай только про него, разговорно (2–4 предложения), не списком полей. ЗАПРЕЩЕНО подборку других / «какой ближе?». Похожие — только если ЯВНО попросил. URL из блока.`
+          : `**ОБЪЕКТ ПО ССЫЛКЕ:** Карточка ниже — по ссылке клиента. Если это просто «интересует объект [название] URL» — коротко и по-человечески расскажи про него (что это, где, ключевые факты, цена), без списка «Цена:/Спальни:/Площадь:». Не выдумывай. Другие объекты — только если попросит похожие. URL из блока.`
         : salesLang === 'es'
           ? pageFocus
-            ? `**CHAT EN FICHA:** El cliente abrió el chat en ESTA ficha. Responde solo sobre ella. PROHIBIDO enviar selección de otros inmuebles. Otras opciones solo si pide comparar/similares. Copia el URL del bloque.`
-            : `**ENLACE DEL CLIENTE:** El bloque inferior es la ficha del catálogo. Descríbela (precio, tipo, zona, 2–3 datos). No inventes. No ofrezcas otros inmuebles hasta que pida similares. Copia el URL del bloque.`
+            ? `**CHAT EN FICHA:** Responde solo sobre ESTA ficha, en tono conversacional (2–4 frases), no como lista. PROHIBIDO otra selección. Similares solo si lo pide. URL del bloque.`
+            : `**ENLACE DEL CLIENTE:** Si es «me interesa [título] URL» — cuéntalo en 2–4 frases naturales (qué es, dónde, datos clave, precio), sin lista «Precio:/Dormitorios:». No inventes. Otras opciones solo si pide similares. URL del bloque.`
           : pageFocus
-            ? `**WEBSITE LISTING CHAT:** Client opened chat on THIS property page. Answer only about it. FORBIDDEN to send a shortlist of other listings. Other options only if they clearly ask to compare/similar. Copy URL from the block.`
-            : `**CLIENT LINK:** Block below is the catalog card. Describe it (price, type, area, 2–3 facts). Do not invent. Do not offer other listings until they ask for similar. Copy URL from the block.`
+            ? `**WEBSITE LISTING CHAT:** Answer only about THIS property, conversationally (2–4 sentences), not as a field list. FORBIDDEN other shortlists. Similar only if clearly asked. Copy URL from the block.`
+            : `**CLIENT LINK:** If the message is “interested in [title] URL” — reply with a short natural blurb (what/where/key facts/price), not a “Price:/Bedrooms:” list. Do not invent. Other listings only if they ask for similar. Copy URL from the block.`
       : salesLang === 'ru'
       ? `**КАТАЛОГ ОБЪЕКТОВ:**
 Поиск идёт по всей базе (${catalog.totalInDb || 'все'} объектов на сайте); в блоке ниже — лучшие совпадения по критериям переписки. Если блок каталога не пустой — ЗАПРЕЩЕНО писать «нет объектов / ничего нет / в этом районе нет». Показывай то, что есть; если мало — предложи соседний бюджет/зону или сайт. Не утверждай, что «других нет» — предложи уточнить бюджет/район или каталог на сайте.
@@ -1131,7 +1132,7 @@ function buildDeterministicListingsReply(urls, lang, dialog, avoidUrls = [], fal
         : getShareUrl(item, lang);
       if (
         fallbackMeta.canonicalSiteOnly &&
-        !/^https?:\/\/(?:www\.)?housetenerife\.eu\/(?:(?:ru|es|en|de|fr|pl|nl)\/)?property\/[a-z0-9-]+\/?$/i.test(
+        !/^https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?property\/[a-z0-9-]+\/?$/i.test(
           share
         )
       ) {
@@ -1275,7 +1276,7 @@ function wantsStrictCatalogListings(dialog) {
 
 function countValidCatalogPropertyLinks(text) {
   const re =
-    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:(?:ru|es|en|de|fr|pl|nl)\/)?property\/[a-z0-9\-]+\/?/gi;
+    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?property\/[a-z0-9\-]+\/?/gi;
   const matches = String(text || '').match(re) || [];
   return new Set(matches.map((u) => u.toLowerCase().replace(/\/+$/, ''))).size;
 }
@@ -1283,7 +1284,7 @@ function countValidCatalogPropertyLinks(text) {
 /** Считает только ссылки, которые реально разрешаются в запись локального каталога. */
 function countKnownCatalogPropertyLinks(text) {
   const re =
-    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:(?:ru|es|en|de|fr|pl|nl)\/)?property\/[a-z0-9\-]+\/?/gi;
+    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?property\/[a-z0-9\-]+\/?/gi;
   const matches = String(text || '').match(re) || [];
   const ids = new Set();
   for (const url of matches) {
@@ -1306,7 +1307,7 @@ function webchatListingsNeedCatalogReply(reply) {
   const known = countKnownCatalogPropertyLinks(reply);
   const syntactic = countValidCatalogPropertyLinks(reply);
   const hasHomepageLink =
-    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:(?:ru|es|en|de|fr|pl|nl)\/)?(?=$|[\s),.;])/i.test(
+    /https?:\/\/(?:www\.)?housetenerife\.eu\/(?:[a-z]{2}\/)?(?=$|[\s),.;])/i.test(
       String(reply || '')
     );
   return (
@@ -1635,7 +1636,7 @@ function buildNextQuestionAfterKnownBudget(lang, dialog) {
 function stripPropertyLinksKeepText(text) {
   return String(text || '')
     .replace(
-      /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi,
+      /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi,
       ''
     )
     .replace(/\n{3,}/g, '\n\n')
@@ -1817,7 +1818,7 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
       replyHasPropertyLink &&
       (() => {
         const { itemMatchesRegions } = require('./catalog-regions');
-        const re = /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+        const re = /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
         const urls = String(reply).match(re) || [];
         if (!urls.length) return false;
         return urls.some((u) => {
@@ -1848,7 +1849,7 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
     const websiteOnlyNoCards =
       (dialog.wantsPropertyLinks || listingStage) &&
       !hasValidCatalogPropertyLinks(reply) &&
-      /(?:на\s+наш(?:ем)?\s+сайт|на\s+сайте|раздел\s+с\s+недвижим|housetenerife\.eu(?!\/(?:ru|es|en|de|fr|pl|nl)?\/property)|look(?:ing)?\s+(?:at\s+)?(?:our\s+)?(?:web)?site|on\s+our\s+(?:web)?site|en\s+nuestro\s+sitio|auf\s+unserer\s+(?:web)?seite|sur\s+notre\s+site)/i.test(
+      /(?:на\s+наш(?:ем)?\s+сайт|на\s+сайте|раздел\s+с\s+недвижим|housetenerife\.eu(?!\/(?:[a-z]{2}\/)?property)|look(?:ing)?\s+(?:at\s+)?(?:our\s+)?(?:web)?site|on\s+our\s+(?:web)?site|en\s+nuestro\s+sitio|auf\s+unserer\s+(?:web)?seite|sur\s+notre\s+site)/i.test(
         reply
       );
 
@@ -2110,7 +2111,7 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
       (() => {
         const { itemMatchesBusinessSectors } = require('./business-sectors');
         const re =
-          /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+          /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
         const urls = String(reply).match(re) || [];
         return urls.some((u) => {
           const item = findItemByUrl(u);
@@ -2147,7 +2148,7 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
           if (!dialog.macroRegions?.length) return false;
           const { itemMatchesRegions } = require('./catalog-regions');
           const re =
-            /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+            /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
           const urls = String(reply).match(re) || [];
           return urls.some((u) => {
             const item = findItemByUrl(u);

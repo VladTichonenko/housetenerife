@@ -10,6 +10,7 @@
     "build": "npm ci --prefix web --include=dev && npm run build --prefix web",
     "build:web": "npm run build",
     "sync-db": "node scripts/sync-properties.js",
+    "sync-db:wp": "node scripts/sync-properties-wp.js",
     "sync-mortgage-rates": "node scripts/sync-mortgage-rates.js",
     "sync-missing": "node scripts/sync-missing-properties.js",
     "sync-status": "node scripts/sync-status.js",

@@ -400,8 +400,18 @@ function scoreRegionFit(item, wantedRegions) {
 }
 
 function formatRegionLabel(regions, lang = 'ru') {
-  const chain = MACRO_REGIONS.tenerife.labels[lang] ? lang : 'ru';
-  return regions.map((id) => MACRO_REGIONS[id]?.labels?.[chain] || id).join(', ');
+  const l = String(lang || 'ru').slice(0, 2).toLowerCase();
+  const chain = MACRO_REGIONS.tenerife.labels[l]
+    ? l
+    : MACRO_REGIONS.tenerife.labels.en
+      ? 'en'
+      : 'ru';
+  return regions
+    .map((id) => {
+      const labels = MACRO_REGIONS[id]?.labels || {};
+      return labels[l] || labels[chain] || labels.en || labels.ru || id;
+    })
+    .join(', ');
 }
 
 /** Стартовые URL для sync-properties.js — полный обход регионов сайта */

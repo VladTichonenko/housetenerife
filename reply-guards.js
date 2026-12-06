@@ -8,7 +8,7 @@
  */
 
 const PROPERTY_URL_RE =
-  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
 
 function extractPropertyUrls(text) {
   const out = [];

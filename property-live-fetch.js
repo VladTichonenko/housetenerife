@@ -34,12 +34,46 @@ function propertyUrlFromText(text) {
   const s = String(text || '');
   const urls = [];
   const propRe =
-    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'{}]+/gi;
+    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'{}]+/gi;
   let m;
   while ((m = propRe.exec(s))) {
     urls.push(m[0].replace(/[.,;:!?)]+$/, ''));
   }
   return [...new Set(urls)];
+}
+
+function slugFromPropertyUrl(url) {
+  try {
+    const p = new URL(String(url || '').replace(/\/+$/, '')).pathname;
+    const m = p.match(/\/property\/([^/]+)/i);
+    return m ? m[1].toLowerCase() : '';
+  } catch {
+    return '';
+  }
+}
+
+function itemHasUrlOrSlug(item, url) {
+  if (!item || !url) return false;
+  const wantSlug = slugFromPropertyUrl(url);
+  const wantPath = (() => {
+    try {
+      return new URL(String(url).replace(/\/+$/, '') + '/').pathname.replace(/\/+$/, '').toLowerCase();
+    } catch {
+      return '';
+    }
+  })();
+  const candidates = [item.url, ...(item.urls ? Object.values(item.urls) : [])].filter(Boolean);
+  for (const u of candidates) {
+    const slug = slugFromPropertyUrl(u);
+    if (wantSlug && slug && slug === wantSlug) return true;
+    try {
+      const path = new URL(String(u).replace(/\/+$/, '') + '/').pathname.replace(/\/+$/, '').toLowerCase();
+      if (wantPath && path === wantPath) return true;
+    } catch {
+      /* ignore */
+    }
+  }
+  return false;
 }
 
 function extractPropertyIdFromHtml(html) {
@@ -118,7 +152,7 @@ async function fetchHtml(url) {
 function pathLang(url) {
   try {
     const p = new URL(url).pathname;
-    const m = p.match(/^\/(ru|es|en|de|fr|pl|nl)\//i);
+    const m = p.match(/^\/([a-z]{2})\//i);
     return m ? m[1].toLowerCase() : 'en';
   } catch {
     return 'en';
@@ -137,11 +171,20 @@ function upsertCatalogItem(item) {
   if (!Array.isArray(data.items)) data.items = [];
 
   const key = String(item.id || '').toUpperCase();
+  const itemSlugs = new Set(
+    [item.url, ...(item.urls ? Object.values(item.urls) : [])]
+      .filter(Boolean)
+      .map(slugFromPropertyUrl)
+      .filter(Boolean)
+  );
+
   const idx = data.items.findIndex((x) => {
     if (key && String(x.id || '').toUpperCase() === key) return true;
-    const urls = [x.url, ...(x.urls ? Object.values(x.urls) : [])].filter(Boolean);
-    const itemUrls = [item.url, ...(item.urls ? Object.values(item.urls) : [])].filter(Boolean);
-    return urls.some((u) => itemUrls.some((iu) => String(u).includes(String(iu).split('/').pop())));
+    const xSlugs = [x.url, ...(x.urls ? Object.values(x.urls) : [])]
+      .filter(Boolean)
+      .map(slugFromPropertyUrl)
+      .filter(Boolean);
+    return xSlugs.some((s) => itemSlugs.has(s));
   });
 
   if (idx >= 0) {
@@ -155,6 +198,11 @@ function upsertCatalogItem(item) {
       overviews: { ...(prev.overviews || {}), ...(item.overviews || {}) },
       id: item.id || prev.id,
       price: item.price || prev.price,
+      images:
+        Array.isArray(item.images) && item.images.length
+          ? item.images
+          : prev.images || [],
+      ogImage: item.ogImage || prev.ogImage || '',
     };
   } else {
     data.items.push(item);
@@ -179,34 +227,51 @@ async function fetchPropertyFromUrl(url) {
   if (!/housetenerife\.eu/i.test(cleaned)) return null;
 
   const existing = findItemByUrl(cleaned);
-  if (existing) return existing;
+  // Только если найденный объект реально соответствует URL (защита от fuzzy false-positive)
+  if (existing && itemHasUrlOrSlug(existing, cleaned)) return existing;
 
   console.log(`🔗 Live-fetch объекта: ${cleaned}`);
+
+  // 1) WordPress REST — точные meta (цена, м², ID, галерея)
+  try {
+    const { fetchCatalogItemFromWpUrl } = require('./property-wp-api');
+    const wpItem = await fetchCatalogItemFromWpUrl(cleaned, { resolveImages: true });
+    if (wpItem?.title) {
+      return upsertCatalogItem(wpItem);
+    }
+  } catch (e) {
+    console.warn('⚠️ WP live-fetch:', e.message);
+  }
+
+  // 2) Fallback: HTML-парсинг карточки
   const html = await fetchHtml(cleaned);
   const parsed = parseProperty(html, cleaned);
+  const idFromSlug = (() => {
+    const slug = slugFromPropertyUrl(cleaned);
+    const m = slug.match(/-(\d{2,6})(?:-[a-z]{2})?$/i);
+    return m ? `HZ${m[1]}` : null;
+  })();
   const id =
+    idFromSlug ||
     extractPropertyIdFromHtml(html) ||
-    extractPropertyIdFromHtml(parsed.description) ||
-    (() => {
-      const m = cleaned.match(/-(\d{2,6})\/?$/);
-      return m ? `HZ${m[1]}` : null;
-    })();
+    extractPropertyIdFromHtml(parsed.description);
 
+  // Не подменяем чужой карточкой только по совпадению ID без совпадения URL/slug
   if (id) {
     const byId = findItemByPropertyId(id);
-    if (byId) return byId;
+    if (byId && itemHasUrlOrSlug(byId, cleaned)) return byId;
   }
 
   const lang = pathLang(cleaned);
   const alternates = extractAlternatePropertyUrls(html);
   const item = {
     id: id || `HZ${Date.now().toString().slice(-6)}`,
-    url: alternates.ru || cleaned,
+    url: alternates.ru || cleaned.replace(/\/+$/, '') + '/',
     title: parsed.title,
     price: parsed.price,
     overview: parsed.overview,
     description: parsed.description,
-    urls: { [lang]: cleaned, ...alternates },
+    urls: { [lang]: cleaned.replace(/\/+$/, '') + '/', ...alternates },
     titles: { [lang]: parsed.title },
     descriptions: { [lang]: parsed.description },
     overviews: { [lang]: parsed.overview },

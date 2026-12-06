@@ -92,6 +92,26 @@ const TYPE_LABELS = {
     business: 'negócio à venda',
     investment: 'projetos de investimento',
     parking: 'estacionamento / lugar de garagem'
+  },
+  cs: {
+    apartments: 'apartmány / byty',
+    villas: 'vily',
+    houses: 'domy / řadové domy',
+    land: 'pozemky',
+    commercial: 'komerční nemovitosti',
+    business: 'podnikání na prodej',
+    investment: 'investiční / developerské projekty',
+    parking: 'parkování / stání'
+  },
+  uk: {
+    apartments: 'апартаменти / квартири',
+    villas: 'вілли',
+    houses: 'будинки / таунхауси',
+    land: 'земля / ділянки',
+    commercial: 'комерційна нерухомість',
+    business: 'бізнес на продаж',
+    investment: 'інвестиційні / девелоперські проєкти',
+    parking: 'паркінг / місце'
   }
 };
 

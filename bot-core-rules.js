@@ -139,12 +139,18 @@ function wantsEscalation(text) {
       s
     );
 
+  /** Долгое молчание / «это бред» / сомнение что объект существует — сразу к человеку. */
+  const frustratedSilence =
+    /(?:still\s+no\s+response|no\s+response|no\s+reply|never\s+(?:heard|got|received)|waiting\s+(?:for\s+)?(?:a\s+)?(?:reply|response|answer)|contacted\s+you\s+\d+\s+(?:day|week|month)|weeks?\s+ago|what(?:['’]?s|\s+is)\s+going\s+on|does\s+this\s+(?:house|property|listing|villa|apartment)\s+actually\s+exist|is\s+this\s+(?:house|property|listing)\s+real|this\s+is\s+nonsense|with\s+respect\s+this\s+is|you(?:['’]?re|\s+are)\s+confused|someone\s+is\s+confused|nowhere\s+near|wrong\s+(?:location|area|place|address|town)|не\s+отвечаете|нет\s+ответа|жду\s+ответа|две\s+недели|неделю\s+назад|это\s+(?:бред|ерунда|чушь)|объект\s+вообще\s+существует|развод(?:иловк)?|где\s+вы\s+пропали)/i.test(
+      s
+    );
+
   const complexSpecialist =
     /(?:сложн(?:ый|ое|ая)\s+вопрос|нужен\s+(?:юрист|нотариус|специалист|эксперт)|налогов(?:ый|ая)\s+(?:спор|схем|оптимиз)|due\s+diligence|наследств|развод\s+и\s+недвиж|корпоративн(?:ая|ый)\s+структур|offshore|офф?шор|сложн(?:ая|ый)\s+сделк|escalat|speak\s+to\s+(?:a\s+)?(?:specialist|lawyer|senior)|necesito\s+(?:un\s+)?(?:abogado|especialista))/i.test(
       s
     );
 
-  return complaint || complexSpecialist;
+  return complaint || frustratedSilence || complexSpecialist;
 }
 
 /**
@@ -209,16 +215,18 @@ function formatCoreRulesForPrompt(lang = 'ru') {
 6. *±26% band* — shortlist only around ±26% of the stated budget (system already filters; do not push far cheaper/dearer unless asked).
 7. *Remember context* — dialog history is stored; never re-ask known budget/region/type/goal.
 8. *Keywords / relevance* — stay in the active scenario; greetings like «how are you?» without property keywords → warm funnel intro, NEVER dump villas.
-9. *Escalate complexity* — complaints or specialist topics → warm handoff to a human; do not argue in chat.
+9. *Escalate complexity* — complaints, long silence («still no response»), «does this house exist?», wrong-location anger → warm handoff to a human; apologise briefly, do not argue.
 
 **Also fix these failure modes:**
 - Wrong order: listings BEFORE budget — forbidden.
 - Lost budget: if budget is in DIALOG MEMORY / criteria / DB — treat it as known forever in this chat. Briefly confirm («Got it — €2M») then ask the NEXT step — NEVER «what is your budget?» again.
-- Client sent a housetenerife.eu property link: ALWAYS use the «PROPERTY FROM CLIENT LINK» block — describe that object; never say you cannot see the link if the block is present.
+- Client sent a housetenerife.eu property link: ALWAYS use the «PROPERTY FROM CLIENT LINK» block — reply with a short conversational blurb about THAT object (not a field list); never say you cannot see the link if the block is present.
+- **Geography (Tenerife — never mix):** La Caleta / Mirador del Golf / Adeje Golf = **Costa Adeje (south-west)**. Caletillas / Candelaria / Güímar / Puertito de Güímar = **east** — nowhere near Adeje. Never say an Adeje ad is in Candelaria or Güímar. If the client corrects the area — apologise, confirm the listing location from the catalog card/URL, offer a manager call.
 - Language: reply ONLY in the dialog language (sticky). Never answer German in Spanish, Spanish in Polish, etc.
 - Mortgage sources: answer credit/mortgage ONLY from mortgage_process + mortgage_lending_official + mortgage_rates_official (Banco de España / Ley 5/2019 / BOE) + House Tenerife package. NEVER cite lawyers, law-firm blogs, or lawyer ads. Notary only as a legal step (Ley 5/2019), never named external lawyers.
 - Tone: WhatsApp human *always*, not a robot. Do not end every short line with a full stop; mix short fragments, questions, light connectors + occasional 🙂/:). No corporate filler. Casual lines like «What about villas?» *anytime* → continue the selection funnel; do NOT lecture why villas are good for investment unless they explicitly ask.
 - Off-topic: stay on real estate / investment funnel. No unrelated chit-chat essays.
+- Never leave the client without a reply when they complain about silence or wrong location — answer now + offer a short call.
 
 **TWO FUNNELS (mandatory):**
 *INVESTMENT:* investment budget € → timeline → cash now (all/part/mortgage) → then selection WITHOUT re-asking price (type → region → area) → shortlist ±26%. NEVER dump villas after "looking for an investment project".
@@ -255,11 +263,13 @@ ${lines}
 **Исправление типичных сбоев:**
 - Неправильный порядок: объекты/ссылки ДО бюджета и финансов — запрещено.
 - Потеря контекста: если бюджет уже в «ПАМЯТЬ ДИАЛОГА» / критериях / БД — считай его известным на весь чат. Коротко подтверди («Отлично» / «Отлично, миллион евро») и спроси СЛЕДУЮЩИЙ шаг — НИКОГДА снова «какой у вас бюджет?».
-- Ссылка клиента на housetenerife.eu: ОБЯЗАТЕЛЬНО опирайся на блок «ОБЪЕКТ ПО ССЫЛКЕ КЛИЕНТА» — опиши объект; не говори «не вижу ссылку», если блок есть.
+- Ссылка клиента на housetenerife.eu: ОБЯЗАТЕЛЬНО опирайся на блок «ОБЪЕКТ ПО ССЫЛКЕ КЛИЕНТА» — коротко и разговорно расскажи про ЭТОТ объект (не списком полей); не говори «не вижу ссылку», если блок есть.
+- **География Тенерифе (не путать):** La Caleta / Mirador del Golf / Adeje Golf = **Costa Adeje (юго-запад)**. Caletillas / Candelaria / Güímar / Puertito de Güímar = **восток** — это НЕ Adeje. Никогда не переноси объявление Adeje в Candelaria/Güímar. Если клиент поправляет район — извинись, подтверди локацию по карточке/URL, предложи созвон.
 - Язык: отвечай ТОЛЬКО на языке диалога. Немецкий → немецкий, испанский → испанский; не смешивай и не переключайся на другой язык.
 - Не по теме: оставайся в воронке недвижимости/инвестиций, без ухода в общие разговоры.
 - Источники по ипотеке/кредиту: ТОЛЬКО mortgage_process + mortgage_lending_official + mortgage_rates_official (Banco de España Cliente Bancario, Euríbor, Ley 5/2019 BOE) + помощь House Tenerife. ЗАПРЕЩЕНО цитировать юристов, рекламу адвокатских бюро и блоги адвокатов. Нотариус — только как обязательный шаг по закону, без имён сторонних юристов. Не отправляй клиента оформлять кредит «на стороне».
 - Тон: живой WhatsApp *всегда*, не робот. Не ставь точку в конце каждой короткой реплики подряд; чередуй короткие фразы, вопрос в конце, лёгкие связки и иногда 🙂/:). Без канцелярита. Реплики вроде «а что по виллам?» в *любой* момент диалога — продолжай алгоритм подбора, НЕ читай лекцию «виллы хороши для инвестиций» (только если явно попросили рассказать).
+- Жалоба на молчание или неверный район — ответь сразу с извинением и предложи короткий созвон; не оставляй клиента без ответа.
 `;
 }
 

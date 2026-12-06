@@ -139,7 +139,7 @@ function extractPropertyItemsFromReplyText(text) {
   const seen = new Set();
 
   const propRe =
-    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'{}]+/gi;
+    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'{}]+/gi;
   let m;
   while ((m = propRe.exec(s))) {
     const item = findItemByUrl(m[0].replace(/[.,;:!?)]+$/, ''));

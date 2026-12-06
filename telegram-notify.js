@@ -22,6 +22,14 @@ function getEnvAlertChatIds() {
 
 const enabled = Boolean(TOKEN);
 
+/** Мастер-выключатель исходящих алертов в Telegram (сообщения, отчёты, QR, старт…). */
+const ALERTS_ENABLED = (() => {
+  const raw = String(process.env.TELEGRAM_ALERTS ?? process.env.TELEGRAM_ALERTS_ENABLED ?? '1')
+    .trim()
+    .toLowerCase();
+  return raw !== '0' && raw !== 'false' && raw !== 'off' && raw !== 'no';
+})();
+
 // Если TELEGRAM_CMD_CHAT_IDS не задан — команды из лички и групп (private/group/supergroup).
 const ALLOWED_CMD_CHATS = process.env.TELEGRAM_CMD_CHAT_IDS
   ? process.env.TELEGRAM_CMD_CHAT_IDS.split(',').map((s) => s.trim()).filter(Boolean)
@@ -36,9 +44,15 @@ const ALERTS_PATH =
 const QR_ALERT_COOLDOWN_MS = parseInt(process.env.TELEGRAM_QR_ALERT_COOLDOWN_MS, 10) || 300000;
 const DISCONNECT_ALERT_COOLDOWN_MS =
   parseInt(process.env.TELEGRAM_DISCONNECT_COOLDOWN_MS, 10) || 15000;
-const NOTIFY_EVERY_MESSAGE =
-  process.env.TELEGRAM_NOTIFY_EVERY_MESSAGE !== '0' &&
-  process.env.TELEGRAM_NOTIFY_EVERY_MESSAGE !== 'false';
+/** Сырые входящие WA-сообщения в TG — только при явном TELEGRAM_NOTIFY_EVERY_MESSAGE=1.
+ *  По умолчанию выкл: в TG/WA уходят выжимки, handoff, QR/сессия, ошибки — не каждое сообщение. */
+const NOTIFY_EVERY_MESSAGE = (() => {
+  if (!ALERTS_ENABLED) return false;
+  const raw = String(process.env.TELEGRAM_NOTIFY_EVERY_MESSAGE ?? '0')
+    .trim()
+    .toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'on' || raw === 'yes';
+})();
 
 /** Дедуп алертов: одно WA-сообщение → одно Telegram-уведомление (polling + events). */
 const notifiedTelegramMsgIds = new Map();
@@ -57,6 +71,10 @@ let botUsername = '';
 
 function isConfigured() {
   return enabled;
+}
+
+function alertsEnabled() {
+  return ALERTS_ENABLED;
 }
 
 function isActive() {
@@ -162,6 +180,11 @@ async function canDeliverToChat(chatId) {
 }
 
 async function bootstrapAlertChats(botUsername) {
+  if (!ALERTS_ENABLED) {
+    console.log('📱 Telegram алерты выключены (TELEGRAM_ALERTS=0)');
+    return false;
+  }
+
   for (const chatId of getEnvAlertChatIds()) {
     const ok = await canDeliverToChat(chatId);
     if (ok) {
@@ -377,6 +400,9 @@ async function sendTelegram(text, options = {}) {
 
 /** Мгновенные алерты во все рабочие chat id. */
 async function sendAlert(text, options = {}) {
+  if (!ALERTS_ENABLED) {
+    return false;
+  }
   if (!enabled) {
     console.warn('telegram-notify: TELEGRAM_BOT_TOKEN не задан');
     return false;
@@ -870,6 +896,7 @@ module.exports = {
   isConfigured,
   isEnabled,
   isActive,
+  alertsEnabled,
   sendTelegram,
   sendAlert,
   notifyIncomingWhatsAppMessage,

@@ -27,8 +27,8 @@ const ORDINAL_RE =
   /(?:перв|1-?й|втор|2-?й|трет|3-?й|четв|4-?й|пят|5-?й|first|second|third|1st|2nd|3rd|pierwsz|drugi|derde|eerste|tweede|(?:^|[^\d])[1-5](?:\s*(?:-?й)?\s*(?:вариант|объект|option))?)/i;
 
 const URL_PATTERNS = [
-  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi,
-  /https?:\/\/[^\s]+\/p\/(HZ?[A-Za-z0-9]+)/gi
+  /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi,
+  /https?:\/\/[^\s]+\/p\/(HZ?[A-Za-z0-9][\w-]*)/gi
 ];
 
 function ensureDataDir() {
@@ -94,7 +94,7 @@ function extractPropertyItemsFromText(text) {
   const s = String(text || '');
 
   const propRe =
-    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+    /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
   let m;
   while ((m = propRe.exec(s))) {
     const item = findItemByUrl(cleanHtPropertyUrl(m[0]));
@@ -105,7 +105,7 @@ function extractPropertyItemsFromText(text) {
     items.push(item);
   }
 
-  const proxyRe = /https?:\/\/[^\s]+\/p\/(HZ?[A-Za-z0-9]+)/gi;
+  const proxyRe = /https?:\/\/[^\s]+\/p\/(HZ?[A-Za-z0-9][\w-]*)/gi;
   while ((m = proxyRe.exec(s))) {
     const item = findItemByPropertyId(m[1]);
     if (!item) continue;
@@ -115,9 +115,9 @@ function extractPropertyItemsFromText(text) {
     items.push(item);
   }
 
-  // Голый HZ123 в тексте
-  const hzRe = /\b(HZ\d{2,6})\b/gi;
-  while ((m = hzRe.exec(s))) {
+  // Голый ID в тексте: HZ1234, MBP-2545 и т.п.
+  const idRe = /\b((?:HZ\d{2,6}|[A-Z]{2,5}-\d{2,6}))\b/gi;
+  while ((m = idRe.exec(s))) {
     const item = findItemByPropertyId(m[1]);
     if (!item) continue;
     const key = String(item.id).toUpperCase();
@@ -151,6 +151,24 @@ function unavailableNote(item) {
   }
 }
 
+function formatPriceForPrompt(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/[€$£]|eur|euro/i.test(s) && /[.,\s]\d{3}/.test(s)) return s.replace(/\s+/g, ' ');
+  const digits = s.replace(/[^\d]/g, '');
+  if (!digits) return s;
+  const n = parseInt(digits, 10);
+  if (!Number.isFinite(n) || n <= 0) return s;
+  return `€${n.toLocaleString('de-DE')}`;
+}
+
+function inferAreaFromText(...parts) {
+  const blob = parts.filter(Boolean).join(' ');
+  const m = blob.match(/(\d+(?:[.,]\d+)?)\s*(?:m²|m2|м²|м2)\b/i);
+  if (!m) return '';
+  return `${m[1].replace(',', '.')} m²`;
+}
+
 function formatLinkedPropertiesForPrompt(items, lang = 'ru') {
   if (!items?.length) return '';
   const l = normalizeLang(lang);
@@ -159,38 +177,176 @@ function formatLinkedPropertiesForPrompt(items, lang = 'ru') {
   const { getPrimaryMacroRegion, formatRegionLabel } = require('./catalog-regions');
   const { detectMicroAreas } = require('./location-matching');
 
-  const header =
-    l === 'es'
-      ? '**OBJETO POR ENLACE DEL CLIENTE (datos del catálogo — descríbelo, no inventes):**'
-      : l === 'en'
-        ? '**PROPERTY FROM CLIENT LINK (catalog data — describe it, do not invent):**'
-        : l === 'de'
-          ? '**OBJEKT AUS KUNDEN-LINK (Katalogdaten — beschreiben, nicht erfinden):**'
-          : l === 'fr'
-            ? '**BIEN VIA LIEN CLIENT (données catalogue — décrire, ne pas inventer):**'
-            : l === 'pl'
-              ? '**OFERTA Z LINKA KLIENTA (dane z katalogu — opisz, nie wymyślaj):**'
-              : l === 'nl'
-                ? '**OBJECT VIA KLANTLINK (catalogusgegevens — beschrijf, niet verzinnen):**'
-                : l === 'it'
-                  ? '**IMMOBILE DAL LINK DEL CLIENTE (dati catalogo — descrivilo, non inventare):**'
-                  : l === 'pt'
-                    ? '**IMÓVEL DO LINK DO CLIENTE (dados do catálogo — descreve, não inventes):**'
-                    : l === 'ru'
-                      ? '**ОБЪЕКТ ПО ССЫЛКЕ КЛИЕНТА (данные из каталога — расскажи по ним, не выдумывай):**'
-                      : '**PROPERTY FROM CLIENT LINK (catalog data — describe it, do not invent):**';
+  const headerByLang = {
+    ru: '**ОБЪЕКТ ПО ССЫЛКЕ КЛИЕНТА (данные каталога — расскажи разговорно, не списком, не выдумывай):**',
+    es: '**OBJETO POR ENLACE DEL CLIENTE (datos del catálogo — cuéntalo en tono conversacional, no como lista, no inventes):**',
+    en: '**PROPERTY FROM CLIENT LINK (catalog data — tell it conversationally, not as a bullet list, do not invent):**',
+    de: '**OBJEKT AUS KUNDEN-LINK (Katalogdaten — locker erzählen, keine Stichpunktliste, nichts erfinden):**',
+    fr: '**BIEN VIA LIEN CLIENT (données catalogue — raconter naturellement, pas en liste, ne pas inventer):**',
+    pl: '**OFERTA Z LINKA KLIENTA (dane katalogu — opisz rozmownie, nie listą, nie wymyślaj):**',
+    nl: '**OBJECT VIA KLANTLINK (catalogus — vertel het in gesprektoon, geen opsomming, niets verzinnen):**',
+    cs: '**NEMOVITOST Z ODKAZU KLIENTA (data katalogu — popiš konverzačně, ne jako seznam, nevymýšlej):**',
+    it: '**IMMOBILE DAL LINK DEL CLIENTE (dati catalogo — raccontalo in tono conversazionale, non a elenco, non inventare):**',
+    pt: '**IMÓVEL DO LINK DO CLIENTE (dados do catálogo — conta de forma natural, não em lista, não inventes):**',
+    uk: '**ОБʼЄКТ ЗА ПОСИЛАННЯМ КЛІЄНТА (дані каталогу — розкажи розмовно, не списком, не вигадуй):**',
+  };
+  const header = headerByLang[l] || headerByLang.en;
 
   const fieldLabels = {
-    ru: { price: 'Цена', type: 'Тип', region: 'Регион', area: 'Район', overview: 'Обзор', desc: 'Описание' },
-    es: { price: 'Precio', type: 'Tipo', region: 'Región', area: 'Zona', overview: 'Resumen', desc: 'Descripción' },
-    en: { price: 'Price', type: 'Type', region: 'Region', area: 'Area', overview: 'Overview', desc: 'Description' },
-    de: { price: 'Preis', type: 'Typ', region: 'Region', area: 'Zone', overview: 'Überblick', desc: 'Beschreibung' },
-    fr: { price: 'Prix', type: 'Type', region: 'Région', area: 'Zone', overview: 'Aperçu', desc: 'Description' },
-    pl: { price: 'Cena', type: 'Typ', region: 'Region', area: 'Strefa', overview: 'Przegląd', desc: 'Opis' },
-    it: { price: 'Prezzo', type: 'Tipo', region: 'Regione', area: 'Zona', overview: 'Panoramica', desc: 'Descrizione' },
-    pt: { price: 'Preço', type: 'Tipo', region: 'Região', area: 'Zona', overview: 'Resumo', desc: 'Descrição' },
-    tr: { price: 'Fiyat', type: 'Tip', region: 'Bölge', area: 'Alan', overview: 'Özet', desc: 'Açıklama' },
-    uk: { price: 'Ціна', type: 'Тип', region: 'Регіон', area: 'Район', overview: 'Огляд', desc: 'Опис' },
+    ru: {
+      price: 'Цена',
+      type: 'Тип',
+      region: 'Регион',
+      area: 'Район',
+      address: 'Адрес',
+      size: 'Площадь',
+      beds: 'Спальни',
+      baths: 'Ванные',
+      photos: 'Фото',
+      pitch: 'Суть для ответа',
+      desc: 'Описание с сайта',
+      key: 'Ключ (URL)',
+    },
+    es: {
+      price: 'Precio',
+      type: 'Tipo',
+      region: 'Región',
+      area: 'Zona',
+      address: 'Dirección',
+      size: 'Superficie',
+      beds: 'Dormitorios',
+      baths: 'Baños',
+      photos: 'Fotos',
+      pitch: 'Idea para la respuesta',
+      desc: 'Descripción del sitio',
+      key: 'Clave (URL)',
+    },
+    en: {
+      price: 'Price',
+      type: 'Type',
+      region: 'Region',
+      area: 'Area',
+      address: 'Address',
+      size: 'Size',
+      beds: 'Bedrooms',
+      baths: 'Bathrooms',
+      photos: 'Photos',
+      pitch: 'Talking points for reply',
+      desc: 'Website description',
+      key: 'Key (URL)',
+    },
+    de: {
+      price: 'Preis',
+      type: 'Typ',
+      region: 'Region',
+      area: 'Zone',
+      address: 'Adresse',
+      size: 'Fläche',
+      beds: 'Schlafzimmer',
+      baths: 'Bäder',
+      photos: 'Fotos',
+      pitch: 'Kern für die Antwort',
+      desc: 'Beschreibung von der Website',
+      key: 'Schlüssel (URL)',
+    },
+    fr: {
+      price: 'Prix',
+      type: 'Type',
+      region: 'Région',
+      area: 'Zone',
+      address: 'Adresse',
+      size: 'Surface',
+      beds: 'Chambres',
+      baths: 'Salles de bain',
+      photos: 'Photos',
+      pitch: 'Idée pour la réponse',
+      desc: 'Description du site',
+      key: 'Clé (URL)',
+    },
+    pl: {
+      price: 'Cena',
+      type: 'Typ',
+      region: 'Region',
+      area: 'Strefa',
+      address: 'Adres',
+      size: 'Metraż',
+      beds: 'Sypialnie',
+      baths: 'Łazienki',
+      photos: 'Zdjęcia',
+      pitch: 'Treść do odpowiedzi',
+      desc: 'Opis ze strony',
+      key: 'Klucz (URL)',
+    },
+    nl: {
+      price: 'Prijs',
+      type: 'Type',
+      region: 'Regio',
+      area: 'Gebied',
+      address: 'Adres',
+      size: 'Oppervlakte',
+      beds: 'Slaapkamers',
+      baths: 'Badkamers',
+      photos: 'Foto’s',
+      pitch: 'Kern voor antwoord',
+      desc: 'Beschrijving van de site',
+      key: 'Sleutel (URL)',
+    },
+    cs: {
+      price: 'Cena',
+      type: 'Typ',
+      region: 'Region',
+      area: 'Oblast',
+      address: 'Adresa',
+      size: 'Plocha',
+      beds: 'Ložnice',
+      baths: 'Koupelny',
+      photos: 'Fotky',
+      pitch: 'Podklad pro odpověď',
+      desc: 'Popis z webu',
+      key: 'Klíč (URL)',
+    },
+    it: {
+      price: 'Prezzo',
+      type: 'Tipo',
+      region: 'Regione',
+      area: 'Zona',
+      address: 'Indirizzo',
+      size: 'Superficie',
+      beds: 'Camere',
+      baths: 'Bagni',
+      photos: 'Foto',
+      pitch: 'Spunto per la risposta',
+      desc: 'Descrizione dal sito',
+      key: 'Chiave (URL)',
+    },
+    pt: {
+      price: 'Preço',
+      type: 'Tipo',
+      region: 'Região',
+      area: 'Zona',
+      address: 'Morada',
+      size: 'Área',
+      beds: 'Quartos',
+      baths: 'Casas de banho',
+      photos: 'Fotos',
+      pitch: 'Ideia para a resposta',
+      desc: 'Descrição do site',
+      key: 'Chave (URL)',
+    },
+    uk: {
+      price: 'Ціна',
+      type: 'Тип',
+      region: 'Регіон',
+      area: 'Район',
+      address: 'Адреса',
+      size: 'Площа',
+      beds: 'Спальні',
+      baths: 'Ванні',
+      photos: 'Фото',
+      pitch: 'Суть для відповіді',
+      desc: 'Опис з сайту',
+      key: 'Ключ (URL)',
+    },
   };
   const F = fieldLabels[l] || fieldLabels.en;
 
@@ -202,31 +358,53 @@ function formatLinkedPropertiesForPrompt(items, lang = 'ru') {
     const regionId = getPrimaryMacroRegion(item);
     const regionNote = regionId ? formatRegionLabel([regionId], l) : '';
     const micro = detectMicroAreas(
-      [loc.title, loc.overview, loc.factsLine, share, item.url].filter(Boolean).join(' '),
+      [loc.title, loc.overview, loc.factsLine, share, item.url, item.address, loc.description]
+        .filter(Boolean)
+        .join(' '),
       l
     );
     const areaNote = micro.hasSpecific ? micro.label : '';
-    const facts = String(loc.factsLine || '').replace(/\s+/g, ' ').trim();
-    const descRaw = String(loc.description || '')
+    const desc = String(loc.description || item.description || '')
       .replace(/\s+/g, ' ')
       .trim()
-      .slice(0, 520);
-    const desc = l === 'ru' ? descRaw : facts || descRaw;
-    const overview = String(loc.overview || loc.factsLine || '')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 220);
+      .slice(0, 700);
+    const price = formatPriceForPrompt(loc.price || item.price);
+    const size =
+      (item.areaSize ? `${item.areaSize} ${item.areaUnit || 'm²'}` : '') ||
+      inferAreaFromText(desc, loc.overview, loc.factsLine, item.overview);
+    const beds = item.bedrooms || '';
+    const baths = item.bathrooms || '';
+    const photoCount = Array.isArray(item.images) ? item.images.length : 0;
+    const photoUrls = (item.images || []).slice(0, 3).join(' | ');
+    const title = loc.title || item.title || item.id || 'Object';
+    const placeBits = [areaNote, regionNote].filter(Boolean).join(', ');
+    const pitchParts = [
+      title,
+      typeNote || null,
+      size || null,
+      beds ? `${beds} ${F.beds.toLowerCase()}` : null,
+      placeBits || null,
+      price || null,
+    ].filter(Boolean);
+    // Короткая «суть» — модель перепишет в разговорный абзац, а не скопирует список
+    const pitch = pitchParts.join(' · ');
+
     return [
-      `${i + 1}. ${loc.title || item.title || item.id || 'Object'}`,
+      `${i + 1}. ${title}`,
       `   ID: ${item.id || '—'}`,
-      `   ${F.price}: ${loc.price || item.price || '—'}`,
+      price ? `   ${F.price}: ${price}` : null,
       typeNote ? `   ${F.type}: ${typeNote}` : null,
+      beds ? `   ${F.beds}: ${beds}` : null,
+      baths ? `   ${F.baths}: ${baths}` : null,
+      size ? `   ${F.size}: ${size}` : null,
+      item.address ? `   ${F.address}: ${item.address}` : null,
       regionNote ? `   ${F.region}: ${regionNote}` : null,
       areaNote ? `   ${F.area}: ${areaNote}` : null,
-      overview ? `   ${F.overview}: ${overview}` : null,
-      desc && desc !== overview ? `   ${F.desc}: ${desc}${desc.length >= 520 ? '…' : ''}` : null,
+      `   ${F.pitch}: ${pitch}`,
+      desc ? `   ${F.desc}: ${desc}${desc.length >= 700 ? '…' : ''}` : null,
+      photoCount ? `   ${F.photos}: ${photoCount}${photoUrls ? ` — ${photoUrls}` : ''}` : null,
       unavailableNote(item),
-      `   URL: ${share}`
+      `   ${F.key}: ${share}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -236,84 +414,98 @@ function formatLinkedPropertiesForPrompt(items, lang = 'ru') {
 }
 
 function userMessageHasPropertyLink(text) {
-  return /housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\//i.test(String(text || '')) ||
-    /\/p\/HZ?\d+/i.test(String(text || '')) ||
-    /\bHZ\d{2,6}\b/i.test(String(text || ''));
+  return /housetenerife\.eu(?:\/[a-z]{2})?\/property\//i.test(String(text || '')) ||
+    /\/p\/HZ?[A-Za-z0-9][\w-]*/i.test(String(text || '')) ||
+    /\b(?:HZ\d{2,6}|[A-Z]{2,5}-\d{2,6})\b/i.test(String(text || ''));
 }
 
 function getLinkedPropertyStageInstruction(lang = 'ru') {
   const code = String(lang || 'ru').slice(0, 2).toLowerCase();
-  if (!['ru', 'es', 'en', 'de', 'fr', 'pl', 'nl'].includes(code)) {
+  const supported = ['ru', 'es', 'en', 'de', 'fr', 'pl', 'nl', 'cs', 'it', 'pt', 'uk'];
+  if (!supported.includes(code)) {
     return getLinkedPropertyStageInstruction('en');
   }
-  if (code === 'es') {
-    return `El cliente envió un enlace / ID de un inmueble. El bloque «OBJETO POR ENLACE» tiene los datos del catálogo.
-OBLIGATORIO: quédate EN ESTE objeto. No envíes otra selección ni llames parking «apartamento» (respeta el tipo del bloque).
-Si el cliente YA preguntó (parking, mascotas, visita, fotos, precio, comparación, pago a plazos) — responde ESO primero. No sustituyas por «¿efectivo o hipoteca?».
-Cifras (mesas, community, rentabilidad, m² extra) SOLO si están en el bloque. Si no están: «no figura en la ficha, lo consulto» — no inventes.
-Fotos: di que se envían ahora las de ESTE objeto; no mandes otros listings.
-PROHIBIDO: «¿cuál te encaja?», otra terna de opciones, preguntar presupuesto. Responde parking / mascotas / precio. Si no está en la ficha — dilo.
-Si no hay pregunta concreta: 3–6 líneas (título, precio, tipo, zona) + UNA pregunta útil sobre ESTE inmueble.
-Idioma del diálogo, estilo WhatsApp.`;
-  }
-  if (code === 'en') {
-    return `The client sent a property link / ID. The «PROPERTY FROM CLIENT LINK» block has catalog data.
-MUST: stay on THIS property. Do not dump other listings. Do not call a parking a flat (use the type in the block).
-If they ALREADY asked (parking, pets, viewing, photos, price, compare, instalments) — answer THAT first. Do not replace it with cash vs mortgage.
-Numbers (tables, community fees, yield, extra m²) ONLY if they are in the block. If missing: “not in the listing, I’ll check” — never invent.
-Photos: say THIS object’s photos are being sent now; no other listings.
-FORBIDDEN: “which option is closer”, a new shortlist, asking budget. Answer parking / pets / price. If not in the card — say so.
-If no specific question: 3–6 lines (title, price, type, area) + ONE useful question about THIS object.
-Dialog language, WhatsApp style.`;
-  }
-  if (code === 'de') {
-    return `Der Kunde hat einen Objekt-Link / eine ID gesendet. Im Block «OBJEKT AUS KUNDEN-LINK» stehen Katalogdaten.
-PFLICHT: bei DIESEM Objekt bleiben. Keine andere Auswahl. Parking nicht als Wohnung bezeichnen (Typ aus dem Block).
-Wenn der Kunde SCHON gefragt hat (Parkplatz, Haustiere, Besichtigung, Fotos, Preis, Vergleich, Ratenzahlung) — ZUERST das beantworten. Nicht durch Eigenkapital/Hypothek ersetzen.
-Zahlen (Tische, Community, Rendite, Extra-m²) NUR aus dem Block. Fehlt es: «steht nicht in der Anzeige, ich prüfe» — nichts erfinden.
-Fotos: sag, dass die Fotos DIESES Objekts jetzt kommen; keine anderen Listings.
-VERBOTEN: «welcher passt besser», neue Auswahl, Budgetfrage. Antworte Parkplatz / Haustiere / Preis. Fehlt in der Karte — sag es.
-Ohne konkrete Frage: 3–6 Zeilen + EINE sinnvolle Frage zu DIESEM Objekt.
-Dialogsprache, WhatsApp-Stil.`;
-  }
-  if (code === 'fr') {
-    return `Le client a envoyé un lien / un ID. Le bloc « BIEN VIA LIEN CLIENT » contient le catalogue.
-OBLIGATOIRE: rester sur CE bien. Pas d’autre sélection. Ne pas appeler un parking un appartement (type du bloc).
-S’il a DÉJÀ posé une question (parking, animaux, visite, photos, prix, comparaison, paiement) — répondre À CELA d’abord. Ne pas remplacer par cash/hypothèque.
-Chiffres (tables, charges, rendement, m² extra) UNIQUEMENT s’ils sont dans le bloc. Sinon: « pas dans l’annonce, je vérifie » — n’invente pas.
-Photos: dis que les photos de CE bien partent maintenant; pas d’autres listings.
-INTERDIT: « laquelle convient », nouvelle sélection, question budget. Réponds parking / animaux / prix. Absent de la fiche — dis-le.
-Sans question précise: 3–6 lignes + UNE question utile sur CE bien.
-Langue du dialogue, style WhatsApp.`;
-  }
-  if (code === 'pl') {
-    return `Klient wysłał link / ID oferty. Blok «OFERTA Z LINKA KLIENTA» ma dane z katalogu.
-OBOWIĄZKOWO: zostań przy TYM obiekcie. Bez innej selekcji. Parkingu nie nazywaj mieszkaniem (typ z bloku).
-Jeśli JUŻ zadał pytanie (parking, pies, oględziny, zdjęcia, cena, porównanie, raty) — odpowiedz NA TO najpierw. Nie zastępuj pytaniem o gotówkę/hipotekę.
-Liczby (stoliki, czynsz, rentowność, extra m²) TYLKO z bloku. Brak: «nie ma w ofercie, sprawdzę» — nie wymyślaj.
-Zdjęcia: powiedz, że wysyłasz zdjęcia TEGO obiektu; bez innych ofert.
-ZAKAZ: «która bliższa», nowa selekcja, pytanie o budżet. Odpowiedz parking / zwierzęta / cena. Brak w karcie — powiedz.
-Bez konkretnego pytania: 3–6 linii + JEDNO pytanie o TEN obiekt.
-Język dialogu, styl WhatsApp.`;
-  }
-  if (code === 'nl') {
-    return `De klant stuurde een objectlink / ID. Het blok «OBJECT VIA KLANTLINK» heeft catalogusdata.
-VERPLICHT: blijf bij DIT object. Geen andere selectie. Noem parking geen appartement (type uit het blok).
-Als hij AL een vraag stelde (parkeren, huisdier, bezichtiging, foto’s, prijs, vergelijking, termijn) — beantwoord DÁT eerst. Niet vervangen door cash/hypotheek.
-Cijfers (tafels, servicekosten, yield, extra m²) ALLEEN uit het blok. Ontbreekt: «staat niet in de listing, ik check het» — niets verzinnen.
-Foto’s: zeg dat de foto’s van DIT object nu komen; geen andere listings.
-VERBODEN: «welke past beter», nieuwe selectie, budgetvraag. Beantwoord parkeren / huisdier / prijs. Staat niet op de kaart — zeg dat.
-Zonder specifieke vraag: 3–6 regels + ÉÉN nuttige vraag over DIT object.
-Dialoogtaal, WhatsApp-stijl.`;
-  }
-  return `Клиент прислал ссылку / ID объекта. В блоке «ОБЪЕКТ ПО ССЫЛКЕ КЛИЕНТА» — данные каталога.
-ОБЯЗАТЕЛЬНО: оставайся на ЭТОМ объекте. Не скидывай другую подборку. Не называй паркинг квартирой (тип бери из блока).
-Если клиент УЖЕ задал вопрос (парковка, собака, просмотр, фото, цена, сравнение, рассрочка) — сначала ответь НА НЕГО. Не подменяй вопросом «нал или ипотека».
-Цифры (столики, коммуналка, доходность, лишние м²) ТОЛЬКО если они есть в блоке. Если нет: «в карточке этого нет, уточню» — не выдумывай.
-Фото: напиши, что сейчас уходят фото ИМЕННО этого объекта; другие объявления не предлагай.
-ЗАПРЕЩЕНО: «какой вариант ближе», новая подборка, вопрос про бюджет. Ответь про парковку / животных / цену. Нет в карточке — так и скажи.
-Если отдельного вопроса нет: 3–6 строк (название, цена, тип, район) + ОДИН полезный вопрос про ЭТОТ объект.
-Язык диалога, стиль WhatsApp.`;
+
+  const byLang = {
+    ru: `Клиент прислал ссылку / ID объекта (часто шаблон «интересует объект [название] URL»). В блоке «ОБЪЕКТ ПО ССЫЛКЕ» — данные каталога.
+ОБЯЗАТЕЛЬНО: оставайся на ЭТОМ объекте; язык ответа = язык диалога; URL для клиента бери из «Ключ (URL)» блока.
+Если отдельного вопроса нет (типичный первый интерес): 2–4 коротких предложения РАЗГОВОРНЫМ текстом — что за объект, где, примерно площадь/спальни если есть, цена. Не выводи список «Цена: / Спальни: / Площадь:». Потом ОДИН мягкий вопрос (просмотр, что важно, ипотека — по ситуации).
+Если клиент УЖЕ спросил конкретно (парковка, животные, фото, цена, сравнение) — сначала ответь на вопрос, без подмены «нал или ипотека».
+Цифры и факты ТОЛЬКО из блока. Нет в карточке — «в карточке этого нет, уточню», не выдумывай.
+ЗАПРЕЩЕНО: подборка других объектов, «какой ближе», вопрос бюджета, машинный список полей.`,
+
+    es: `El cliente envió un enlace / ID (a menudo «me interesa el objeto [título] URL»). El bloque «OBJETO POR ENLACE» tiene el catálogo.
+OBLIGATORIO: quédate en ESTE inmueble; responde en el idioma del diálogo; copia el URL del bloque.
+Sin pregunta concreta: 2–4 frases conversacionales (qué es, dónde, m²/dormitorios si hay, precio). PROHIBIDO responder como lista «Precio: / Dormitorios:». Luego UNA pregunta suave.
+Si YA preguntó algo concreto — responde eso primero.
+Datos solo del bloque; si falta: «no figura en la ficha, lo consulto».
+PROHIBIDO: otra selección, preguntar presupuesto, estilo ficha técnica.`,
+
+    en: `The client sent a property link / ID (often “I’m interested in [title] URL”). The «PROPERTY FROM CLIENT LINK» block has catalog data.
+MUST: stay on THIS property; reply in the dialog language; use the Key (URL) from the block.
+If no specific question: 2–4 short conversational sentences — what it is, where, size/beds if known, price. Do NOT reply as a field list (“Price: / Bedrooms:”). Then ONE gentle question.
+If they already asked something specific — answer that first.
+Facts only from the block; if missing: “not in the listing, I’ll check”.
+FORBIDDEN: other shortlists, budget questions, machine-like bullet specs.`,
+
+    de: `Der Kunde sandte einen Objekt-Link / eine ID. Im Block stehen Katalogdaten.
+PFLICHT: bei DIESEM Objekt bleiben; Dialogsprache; URL aus dem Block.
+Ohne konkrete Frage: 2–4 kurze Sätze im Gesprächston (was, wo, m²/Schlafzimmer falls vorhanden, Preis). KEINE Stichpunktliste «Preis: / Schlafzimmer:». Dann EINE sanfte Frage.
+Bei konkreter Frage — zuerst die Frage beantworten.
+Nur Fakten aus dem Block; sonst «steht nicht in der Anzeige, ich prüfe».
+VERBOTEN: andere Auswahl, Budgetfrage, Techniklisten-Stil.`,
+
+    fr: `Le client a envoyé un lien / ID. Le bloc catalogue est ci-dessous.
+OBLIGATOIRE: rester sur CE bien; langue du dialogue; URL du bloc.
+Sans question précise: 2–4 phrases naturelles (quoi, où, surface/chambres si dispo, prix). PAS de liste « Prix : / Chambres : ». Puis UNE question douce.
+Si question déjà posée — y répondre d’abord.
+Faits uniquement du bloc; sinon « pas dans l’annonce, je vérifie ».
+INTERDIT: autre sélection, budget, style fiche technique.`,
+
+    pl: `Klient wysłał link / ID oferty. Blok katalogu jest poniżej.
+OBOWIĄZKOWO: zostań przy TYM obiekcie; język dialogu; URL z bloku.
+Bez konkretnego pytania: 2–4 krótkie zdania rozmownie (co to, gdzie, metraż/sypialnie jeśli są, cena). NIE odpowiadaj listą «Cena: / Sypialnie:». Potem JEDNO łagodne pytanie.
+Jeśli już zadał pytanie — najpierw na nie odpowiedz.
+Tylko fakty z bloku; brak: «nie ma w ofercie, sprawdzę».
+ZAKAZ: inna selekcja, pytanie o budżet, styl karty technicznej.`,
+
+    nl: `De klant stuurde een objectlink / ID. Catalogusblok staat hieronder.
+VERPLICHT: blijf bij DIT object; voertaal van het gesprek; URL uit het blok.
+Zonder specifieke vraag: 2–4 korte zinnen in gesprektoon (wat, waar, m²/slaapkamers indien bekend, prijs). GEEN opsomming «Prijs: / Slaapkamers:». Daarna ÉÉN zachte vraag.
+Bij concrete vraag — die eerst beantwoorden.
+Alleen feiten uit het blok; anders «staat niet in de listing, ik check het».
+VERBODEN: andere selectie, budgetvraag, technische checklist.`,
+
+    cs: `Klient poslal odkaz / ID nemovitosti. Blok katalogu je níže.
+POVINNĚ: zůstaň u TÉTO nemovitosti; jazyk dialogu; URL z bloku.
+Bez konkrétní otázky: 2–4 krátké konverzační věty (co to je, kde, m²/ložnice pokud jsou, cena). NEODPOVÍDEJ seznamem «Cena: / Ložnice:». Pak JEDNU jemnou otázku.
+Pokud už se zeptal konkrétně — nejdřív na to odpověz.
+Jen fakta z bloku; chybí-li: «v inzerátu to není, ověřím».
+ZAKÁZÁNO: jiný výběr, otázka na rozpočet, technický výčet.`,
+
+    it: `Il cliente ha inviato un link / ID. Il blocco catalogo è sotto.
+OBBLIGATORIO: resta su QUESTO immobile; lingua del dialogo; URL dal blocco.
+Senza domanda specifica: 2–4 frasi conversazionali (cos’è, dove, mq/camere se ci sono, prezzo). NON rispondere a elenco «Prezzo: / Camere:». Poi UNA domanda soft.
+Se ha già chiesto qualcosa — rispondi prima a quello.
+Solo fatti dal blocco; se manca: «non è in scheda, verifico».
+VIETATO: altra selezione, domanda sul budget, stile scheda tecnica.`,
+
+    pt: `O cliente enviou um link / ID. O bloco do catálogo está abaixo.
+OBRIGATÓRIO: fica NESTE imóvel; idioma do diálogo; URL do bloco.
+Sem pergunta concreta: 2–4 frases naturais (o que é, onde, m²/quartos se houver, preço). NÃO respondas em lista «Preço: / Quartos:». Depois UMA pergunta suave.
+Se já perguntou algo — responde primeiro a isso.
+Só factos do bloco; se faltar: «não está no anúncio, confirmo».
+PROIBIDO: outra seleção, pergunta de orçamento, estilo ficha técnica.`,
+
+    uk: `Клієнт надіслав посилання / ID обʼєкта. У блоці — дані каталогу.
+ОБОВʼЯЗКОВО: лишайся на ЦЬОМУ обʼєкті; мова діалогу; URL з блоку.
+Якщо немає окремого питання: 2–4 короткі розмовні речення — що за обʼєкт, де, площа/спальні якщо є, ціна. Не відповідай списком «Ціна: / Спальні:». Потім ОДНЕ мʼяке питання.
+Якщо вже спитав конкретно — спочатку відповідай на питання.
+Факти лише з блоку; немає — «в картці цього немає, уточню».
+ЗАБОРОНЕНО: підбірка інших, питання бюджету, машинний список полів.`,
+  };
+
+  return byLang[code] || byLang.en;
 }
 
 function refersToCurrentProperty(text) {
@@ -636,7 +828,7 @@ function normalizeWebsitePropertyUrl(rawUrl) {
     if (path.startsWith('/en/property/')) {
       path = path.replace(/^\/en\/property\//, '/property/');
     }
-    if (!/^\/(?:(?:ru|es|de|fr|pl|nl)\/)?property\/[^/]+$/i.test(path)) return '';
+    if (!/^\/(?:(?:[a-z]{2})\/)?property\/[^/]+$/i.test(path)) return '';
     return `https://housetenerife.eu${path}`;
   } catch {
     return '';

@@ -103,7 +103,7 @@ function extractPhoneFromText(text) {
     if (compact.startsWith('+')) tries.push(compact);
     else {
       tries.push(`+${compact}`);
-      for (const country of ['RU', 'BY', 'UA', 'KZ', 'ES', 'PL', 'DE', 'FR', 'GB', 'US']) {
+      for (const country of ['RU', 'BY', 'UA', 'KZ', 'ES', 'PL', 'CZ', 'SK', 'DE', 'FR', 'GB', 'US', 'IT', 'PT', 'NL']) {
         tries.push({ text: chunk, country });
       }
     }
@@ -293,7 +293,7 @@ function isSiteTitle(title) {
 }
 
 const LISTING_URL_RE =
-  /https?:\/\/(?:www\.)?housetenerife\.(?:eu|com)(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\/[^\s<>\])"'}]+/gi;
+  /https?:\/\/(?:www\.)?housetenerife\.(?:eu|com)(?:\/[a-z]{2})?\/property\/[^\s<>\])"'}]+/gi;
 
 function collectListingLinks(history = [], pageUrl = '', pageTitle = '', seeded = []) {
   const byUrl = new Map();

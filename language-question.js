@@ -338,7 +338,7 @@ function prependLanguageAnswer(answer, body) {
 function stripListingDump(reply) {
   const text = String(reply || '').trim();
   if (!text) return '';
-  const urlRe = /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\//i;
+  const urlRe = /https?:\/\/(?:www\.)?housetenerife\.eu(?:\/[a-z]{2})?\/property\//i;
   if (!urlRe.test(text)) return text;
 
   const blocks = text.split(/\n{2,}/);

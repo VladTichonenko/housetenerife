@@ -34,7 +34,7 @@ function resolveCatalogPath() {
 }
 
 const DATA = resolveCatalogPath();
-const SUPPORTED_LANGS = ['ru', 'en', 'es', 'de', 'fr', 'pl', 'nl', 'it', 'pt', 'tr', 'uk'];
+const SUPPORTED_LANGS = ['ru', 'en', 'es', 'de', 'fr', 'pl', 'nl', 'cs', 'it', 'pt', 'tr', 'uk'];
 
 let cache = null;
 let cacheMtimeMs = 0;
@@ -106,6 +106,7 @@ const FALLBACK_CHAIN = {
   fr: ['fr', 'en', 'es', 'ru'],
   pl: ['pl', 'en', 'es', 'ru'],
   nl: ['nl', 'en', 'es', 'ru'],
+  cs: ['cs', 'en', 'es', 'ru'],
   it: ['it', 'en', 'es', 'ru'],
   pt: ['pt', 'en', 'es', 'ru'],
   tr: ['tr', 'en', 'es', 'ru'],
@@ -471,6 +472,16 @@ const FACT_LABELS = {
     garage: 'гараж',
     terrace: 'тераса',
   },
+  cs: {
+    bed: 'ložnice',
+    beds: 'ložnice',
+    bath: 'koupelna',
+    baths: 'koupelny',
+    area: 'm²',
+    land: 'pozemek',
+    garage: 'garáž',
+    terrace: 'terasa',
+  },
 };
 
 function parseIntLoose(raw) {
@@ -507,34 +518,122 @@ function parseListingFacts(item) {
     terrace: /терраса|terrace|terraza|terrasse|taras|terras\b/i.test(blob),
   };
 
-  const bedM =
-    blob.match(/(\d+(?:\s*[-–]\s*\d+)?)\s*\|\s*(?:Bedroom|Bedrooms|Комнат\w*|Rooms?|Habitacion(?:es)?|Schlafzimmer)/i) ||
-    blob.match(/(\d+)\s*(?:bedroom|bedrooms|спальн\w*|habitacion(?:es)?|schlafzimmer|chambre|sypialn\w*|slaapkamer)/i);
-  if (bedM) facts.beds = String(bedM[1]).replace(/\s+/g, '');
-
-  const bathM =
-    blob.match(/(\d+)\s*\|\s*(?:Bathroom|Bathrooms|Ванн\w*|Baños?|Badezimmer)/i) ||
-    blob.match(/(\d+)\s*(?:bathroom|bathrooms|ванн\w*|baño|badezimmer|salle de bain|łazienk\w*|badkamer)/i);
-  if (bathM) facts.baths = bathM[1];
-
-  const areaM =
-    blob.match(/(\d+(?:[.,]\d+)?)\s*(?:m²|m2|м2|м²)\b/i) ||
-    blob.match(/(\d+(?:[.,]\d+)?)\s*\|\s*Area Size/i);
-  if (areaM) {
-    const n = parseIntLoose(areaM[1]);
-    if (n && n < 20000) facts.areaM2 = Math.round(n);
+  // Структурные поля из WP sync / live-fetch — приоритетнее regex по тексту
+  if (item.bedrooms) facts.beds = String(item.bedrooms).replace(/\s+/g, '');
+  if (item.bathrooms) facts.baths = String(item.bathrooms).replace(/\s+/g, '');
+  if (item.areaSize) {
+    const range = String(item.areaSize).match(
+      /(\d+(?:[.,]\d+)?)\s*[-–]\s*(\d+(?:[.,]\d+)?)/
+    );
+    if (range) {
+      facts.areaM2 = `${range[1].replace(',', '.')}-${range[2].replace(',', '.')}`;
+    } else {
+      const n = parseIntLoose(item.areaSize);
+      if (n && n < 20000) facts.areaM2 = Math.round(n);
+    }
   }
-
-  const landM = blob.match(/(\d+(?:[.,]\d+)?)\s*\|\s*Land Area/i);
-  if (landM) {
-    const n = parseIntLoose(landM[1]);
+  if (item.landSize) {
+    const n = parseIntLoose(item.landSize);
     if (n) facts.landM2 = Math.round(n);
   }
+  if (item.garage) facts.garage = String(item.garage).replace(/\s+/g, '');
 
-  const garageM = blob.match(/(\d+)\s*\|\s*Garage/i);
-  if (garageM) facts.garage = garageM[1];
+  if (!facts.beds) {
+    const bedM =
+      blob.match(/(\d+(?:\s*[-–]\s*\d+)?)\s*\|\s*(?:Bedroom|Bedrooms|Комнат\w*|Rooms?|Habitacion(?:es)?|Schlafzimmer)/i) ||
+      blob.match(/(\d+)\s*(?:bedroom|bedrooms|спальн\w*|habitacion(?:es)?|schlafzimmer|chambre|sypialn\w*|slaapkamer)/i);
+    if (bedM) facts.beds = String(bedM[1]).replace(/\s+/g, '');
+  }
+
+  if (!facts.baths) {
+    const bathM =
+      blob.match(/(\d+)\s*\|\s*(?:Bathroom|Bathrooms|Ванн\w*|Baños?|Badezimmer)/i) ||
+      blob.match(/(\d+)\s*(?:bathroom|bathrooms|ванн\w*|baño|badezimmer|salle de bain|łazienk\w*|badkamer)/i);
+    if (bathM) facts.baths = bathM[1];
+  }
+
+  if (!facts.areaM2) {
+    const areaM =
+      blob.match(/(\d+(?:[.,]\d+)?)\s*(?:m²|m2|м2|м²)\b/i) ||
+      blob.match(/(\d+(?:[.,]\d+)?)\s*\|\s*Area Size/i);
+    if (areaM) {
+      const n = parseIntLoose(areaM[1]);
+      if (n && n < 20000) facts.areaM2 = Math.round(n);
+    }
+  }
+
+  if (!facts.landM2) {
+    const landM = blob.match(/(\d+(?:[.,]\d+)?)\s*\|\s*Land Area/i);
+    if (landM) {
+      const n = parseIntLoose(landM[1]);
+      if (n) facts.landM2 = Math.round(n);
+    }
+  }
+
+  if (!facts.garage) {
+    const garageM = blob.match(/(\d+)\s*\|\s*Garage/i);
+    if (garageM) facts.garage = garageM[1];
+  }
 
   return facts;
+}
+
+/**
+ * Нормализует локацию карточки для промпта/поиска.
+ * Чинит типичный баг WP: «La Caleta, Costa Adeje» в title, а address = Valverde (El Hierro, 38910).
+ * И жёстко различает La Caleta (Adeje) vs Caletillas/Candelaria/Güímar.
+ */
+function resolveDisplayLocation(item) {
+  const rawAddress = String(item?.address || '').trim();
+  const titleBlob = [
+    item?.title,
+    ...(item?.titles ? Object.values(item.titles) : []),
+    item?.url,
+    ...(item?.urls ? Object.values(item.urls) : []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  const claimsAdeje =
+    /adeje|costa[\s-]?adeje|mirador\s+del\s+golf|adeje[\s-]?golf|barranco\s+del\s+ingl[eé]s|el\s+duque|playa\s+para[ií]so/.test(
+      titleBlob
+    );
+  const claimsLaCaleta = /la[\s-]?caleta|ла[\s-]?калета/.test(titleBlob);
+  const addrValverdeHierro = /valverde/i.test(rawAddress) && /38910/.test(rawAddress);
+  const addrEastConfusion =
+    /candelaria|caletillas|g[uü][ií]mar|valverde/i.test(rawAddress) &&
+    (claimsAdeje || claimsLaCaleta);
+
+  if ((claimsAdeje || claimsLaCaleta) && (addrValverdeHierro || addrEastConfusion)) {
+    return {
+      address: 'La Caleta, Costa Adeje, Tenerife, Spain',
+      locationLabel: 'La Caleta (Costa Adeje)',
+      addressUnreliable: true,
+    };
+  }
+
+  if (claimsAdeje && claimsLaCaleta) {
+    return {
+      address: rawAddress || 'La Caleta, Costa Adeje, Tenerife',
+      locationLabel: 'La Caleta (Costa Adeje)',
+      addressUnreliable: false,
+    };
+  }
+
+  if (/caletillas|candelaria|g[uü][ií]mar/i.test(rawAddress) && !claimsAdeje) {
+    return {
+      address: rawAddress,
+      locationLabel: rawAddress.split(',').slice(0, 2).join(',').trim() || rawAddress.slice(0, 60),
+      addressUnreliable: false,
+    };
+  }
+
+  return {
+    address: rawAddress || null,
+    locationLabel: rawAddress ? rawAddress.split(',').slice(0, 3).join(',').trim() : null,
+    addressUnreliable: false,
+  };
 }
 
 function formatFactsLine(item, lang) {
@@ -551,14 +650,19 @@ function formatFactsLine(item, lang) {
     parts.push(`${facts.beds} ${word}`);
   }
   if (facts.baths) {
-    const n = parseInt(facts.baths, 10);
+    const n = parseInt(String(facts.baths).replace(/[^\d].*/, ''), 10);
     const word = n === 1 ? labels.bath : labels.baths;
     parts.push(`${facts.baths} ${word}`);
   }
-  if (facts.areaM2) parts.push(`${facts.areaM2} ${labels.area}`);
+  if (facts.areaM2 != null && facts.areaM2 !== '') {
+    parts.push(`${facts.areaM2} ${item.areaUnit || labels.area}`);
+  }
   if (facts.landM2) parts.push(`${labels.land} ${facts.landM2} ${labels.area}`);
   if (facts.garage) parts.push(`${facts.garage} ${labels.garage}`);
   if (facts.terrace) parts.push(labels.terrace);
+  const loc = resolveDisplayLocation(item);
+  if (loc.locationLabel && parts.length < 6) parts.push(String(loc.locationLabel).slice(0, 80));
+  else if (loc.address && parts.length < 6) parts.push(String(loc.address).slice(0, 80));
   return parts.filter(Boolean).join(', ');
 }
 
@@ -580,22 +684,26 @@ function localizeSlugTitle(slugTitle, lang) {
 
 function pickNonCyrillicTitle(item, lang, url) {
   const fromSlug =
+    titleFromPropertyUrl(item.urls?.[lang]) ||
     titleFromPropertyUrl(item.urls?.en) ||
     titleFromPropertyUrl(item.urls?.es) ||
     titleFromPropertyUrl(url) ||
     titleFromPropertyUrl(item.url);
+  const allowCyr = lang === 'ru' || lang === 'uk';
+  // Сначала родной title языка (cs/pl/de…), не EN-slug
+  const native = item.titles?.[lang] && String(item.titles[lang]).trim();
+  if (native && (allowCyr || !containsCyrillic(native))) return native;
+
   if (lang === 'en') {
-    if (item.titles?.en && !containsCyrillic(item.titles.en)) return item.titles.en;
     if (fromSlug) return localizeSlugTitle(fromSlug, 'en');
   }
-  if (lang !== 'ru' && fromSlug) {
-    return localizeSlugTitle(fromSlug, lang);
-  }
+
   const chain = FALLBACK_CHAIN[lang] || ['en', 'es', 'ru'];
-  let title = pickLocalized(item.titles, chain, { allowCyrillic: lang === 'ru' || lang === 'uk' }) || item.title || '';
-  if (lang !== 'ru' && containsCyrillic(title)) {
+  let title = pickLocalized(item.titles, chain, { allowCyrillic: allowCyr }) || item.title || '';
+  if (!allowCyr && containsCyrillic(title)) {
     return localizeSlugTitle(fromSlug, lang) || title.replace(/[а-яё]+/gi, '').replace(/\s{2,}/g, ' ').trim();
   }
+  if (!title && fromSlug) return localizeSlugTitle(fromSlug, lang);
   return title;
 }
 
@@ -630,15 +738,19 @@ function getLocalizedItem(item, lang) {
         localizeSlugTitle(fromSlug, l) ||
         title.replace(/[а-яё]+/gi, '').replace(/\s{2,}/g, ' ').trim();
     }
+    // Не затираем нормальное локальное описание «фактами» overview —
+    // боту нужен живой текст карточки на языке клиента.
     if (
       !description ||
       containsCyrillic(description) ||
-      l === 'it' ||
-      l === 'pt' ||
-      l === 'tr' ||
-      /DETALLES CLAVE|DESCRIPCIÓN DE PROPIEDAD|ОПИСАНИЕ/i.test(description)
+      /DETALLES CLAVE|DESCRIPCIÓN DE PROPIEDAD|ОПИСАНИЕ\s*ОБЪЕКТА/i.test(description)
     ) {
-      description = factsLine;
+      const fallbackDesc =
+        pickLocalized(item.descriptions, chain.filter((c) => c !== 'ru' || allowCyr), {
+          allowCyrillic: allowCyr,
+        }) || '';
+      description =
+        fallbackDesc && !containsCyrillic(fallbackDesc) ? fallbackDesc : factsLine || fallbackDesc;
     }
     if (
       !overview ||
@@ -660,6 +772,7 @@ function getLocalizedItem(item, lang) {
     if (!description || /business|negocio|бизнес/i.test(description)) description = overview;
   }
 
+  const loc = resolveDisplayLocation(item);
   return {
     ...item,
     url,
@@ -667,6 +780,9 @@ function getLocalizedItem(item, lang) {
     description,
     overview,
     factsLine,
+    address: loc.address || item.address || null,
+    locationLabel: loc.locationLabel || null,
+    addressUnreliable: Boolean(loc.addressUnreliable),
   };
 }
 
@@ -679,17 +795,24 @@ function tokenize(s) {
 }
 
 function itemSearchBlob(item) {
+  const loc = resolveDisplayLocation(item);
   const parts = [
     item.title,
     item.description,
     item.overview,
     item.price,
     item.url,
-    item.id
+    item.id,
+    // Не кормим поиск битым Valverde/38910 — только нормализованная локация
+    loc.addressUnreliable ? loc.address : item.address,
+    loc.locationLabel,
+    item.bedrooms,
+    item.areaSize,
   ];
   for (const lang of SUPPORTED_LANGS) {
     parts.push(item.titles?.[lang], item.descriptions?.[lang], item.overviews?.[lang], item.urls?.[lang]);
   }
+  if (item.urls) parts.push(...Object.values(item.urls));
   return parts.filter(Boolean).join(' ');
 }
 
@@ -1561,11 +1684,21 @@ function listProperties({ q = '', page = 1, limit = 24, lang = 'ru' } = {}) {
       return {
         id: item.id,
         url: loc.url,
+        urls: item.urls || null,
         title: loc.title || 'Без названия',
         price: loc.price || null,
         overview: loc.overview || null,
         propertyType: extractPropertyType(loc.overview),
-        description: cleanDescription(loc.description)
+        description: cleanDescription(loc.description),
+        bedrooms: item.bedrooms || null,
+        bathrooms: item.bathrooms || null,
+        areaSize: item.areaSize || null,
+        areaUnit: item.areaUnit || null,
+        address: loc.address || item.address || null,
+        locationLabel: loc.locationLabel || null,
+        ogImage: item.ogImage || (item.images && item.images[0]) || null,
+        images: Array.isArray(item.images) ? item.images.slice(0, 8) : [],
+        imageCount: Array.isArray(item.images) ? item.images.length : 0,
       };
     }),
     total,
@@ -1598,6 +1731,7 @@ module.exports = {
   getLocalizedItem,
   parseListingFacts,
   formatFactsLine,
+  resolveDisplayLocation,
   containsCyrillic,
   normalizeItem,
   normalizeLang,

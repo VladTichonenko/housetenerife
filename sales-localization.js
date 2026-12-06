@@ -220,7 +220,7 @@ You sell through *live WhatsApp chat* — warm, confident, human. Like a sharp a
 
   systemRules: {
     conversation:
-      'Conversation rules: question → answer → understand them, then shortlist. One clear question per message. Answer their latest message. No corporate filler. 2–4 lines + listings when due. Never promise to send listings later; if criteria are ready, send them in the current reply. Copy place names exactly as in dialog criteria/catalog (Los Cristianos, Costa Adeje, Sant Antoni) — never invent spellings.',
+      'Conversation rules: question → answer → understand them, then shortlist. One clear question per message. Answer their latest message. No corporate filler. 2–4 lines + listings when due. Never promise to send listings later; if criteria are ready, send them in the current reply. Copy place names exactly as in dialog criteria/catalog (Los Cristianos, Costa Adeje, Sant Antoni) — never invent spellings. Tenerife geography: La Caleta / Mirador del Golf / Adeje Golf = Costa Adeje (south-west); Caletillas / Candelaria / Güímar are east — never mix them with Adeje. If the client is angry about silence or a wrong area — apologise, confirm location from the catalog card/URL, offer a short manager call.',
     criteriaLabels: {
       purpose: 'Goal (home/investment)',
       budget: 'Budget mentioned',

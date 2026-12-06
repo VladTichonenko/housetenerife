@@ -9,11 +9,11 @@ const REGIONS_REQUIRING_MICRO = ['tenerife', 'dubai', 'marbella', 'ibiza', 'mala
 
 const AREA_OPTIONS_BY_MACRO = {
   tenerife: {
-    ru: 'Costa Adeje / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, El Galeón, Las Galletas, юг/север/запад',
-    en: 'Costa Adeje / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, El Galeón, Las Galletas, south/north/west',
-    es: 'Costa Adeje / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, El Galeón, Las Galletas, sur/norte/oeste',
-    de: 'Costa Adeje / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, El Galeón, Las Galletas, Süden/Norden/Westen',
-    fr: 'Costa Adeje / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, El Galeón, Las Galletas, sud/nord/ouest',
+    ru: 'Costa Adeje / La Caleta / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, Candelaria/Caletillas, юг/север/запад',
+    en: 'Costa Adeje / La Caleta / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, Candelaria/Caletillas, south/north/west',
+    es: 'Costa Adeje / La Caleta / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, Candelaria/Caletillas, sur/norte/oeste',
+    de: 'Costa Adeje / La Caleta / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, Candelaria/Caletillas, Süden/Norden/Westen',
+    fr: 'Costa Adeje / La Caleta / El Duque, Los Cristianos, Las Américas, Golf del Sur, El Médano, Puerto de la Cruz, Palm-Mar, Candelaria/Caletillas, sud/nord/ouest',
   },
   dubai: {
     ru: 'Dubai Marina, Palm Jumeirah, Business Bay, Dubai Hills, JLT, Downtown',
@@ -87,6 +87,16 @@ const SPECIFIC_AREA_GROUPS = [
       'la caldera',
       'barranco del ingles',
       'barranco del inglés',
+      // La Caleta = Costa Adeje (НЕ Palm-Mar и НЕ Caletillas/Candelaria/Güímar)
+      'la caleta',
+      'ла калета',
+      'ла-калета',
+      'mirador del golf',
+      'adeje golf',
+      'adeje’s mirador',
+      "adeje's mirador",
+      'arrique golf',
+      'arrique-golf',
     ],
   },
   {
@@ -216,6 +226,16 @@ const SPECIFIC_AREA_GROUPS = [
       'ла-оротава',
       'candelaria',
       'канделария',
+      // Путаница с La Caleta Adeje: это ДРУГИЕ места на востоке острова
+      'caletillas',
+      'калетильяс',
+      'la caleta de guimar',
+      'la caleta de güimar',
+      'la caleta guimar',
+      'la caleta güimar',
+      'puertito de guimar',
+      'puertito de güímar',
+      'puertito de güimar',
     ],
   },
   {
@@ -225,11 +245,9 @@ const SPECIFIC_AREA_GROUPS = [
       'palm-mar',
       'palm mar',
       'pal-mar',
-      'la caleta',
       'пальм мар',
       'пальм-мар',
-      'ла калета',
-      'ла-калета',
+      // НЕ добавлять «la caleta» сюда — это Costa Adeje, иначе путают локации
     ],
   },
   {
@@ -763,6 +781,17 @@ function detectMicroAreas(text, lang = 'ru', options = {}) {
     }
   }
 
+  // La Caleta Adeje ≠ Caletillas / La Caleta Güímar / Candelaria
+  const eastCaletaHint =
+    /caletillas|candelaria|g[uü][ií]?mar|ла\s*калета\s*(де\s*)?(г|гу)|калетиль/.test(lower);
+  const adejeCaletaHint =
+    /adeje|mirador\s+del\s+golf|costa\s*adeje|barranco\s+del\s+ingl|адехе|коста\s*адехе/.test(lower);
+  if (eastCaletaHint && groupIds.includes('costa_adeje') && !adejeCaletaHint) {
+    const idx = groupIds.indexOf('costa_adeje');
+    if (idx >= 0) groupIds.splice(idx, 1);
+    if (!groupIds.includes('santa_cruz')) groupIds.push('santa_cruz');
+  }
+
   const hasSpecific = groupIds.length > 0;
   const label = formatMicroAreaLabel(groupIds, broadIds, lang);
 
@@ -784,7 +813,11 @@ function formatMicroAreaLabel(groupIds, broadIds, lang = 'ru') {
     golf_del_sur: { ru: 'Golf del Sur', en: 'Golf del Sur', es: 'Golf del Sur' },
     el_medano: { ru: 'El Médano', en: 'El Médano', es: 'El Médano' },
     puerto_de_la_cruz: { ru: 'Puerto de la Cruz', en: 'Puerto de la Cruz', es: 'Puerto de la Cruz' },
-    santa_cruz: { ru: 'Santa Cruz / La Laguna / Orotava', en: 'Santa Cruz / La Laguna / Orotava', es: 'Santa Cruz / La Laguna / Orotava' },
+    santa_cruz: {
+      ru: 'Santa Cruz / Candelaria / Caletillas / Güímar',
+      en: 'Santa Cruz / Candelaria / Caletillas / Güímar',
+      es: 'Santa Cruz / Candelaria / Caletillas / Güímar',
+    },
     palm_mar: { ru: 'Palm-Mar', en: 'Palm-Mar', es: 'Palm-Mar' },
     el_galeon: { ru: 'El Galeón', en: 'El Galeón', es: 'El Galeón' },
     los_gigantes: { ru: 'Los Gigantes / Playa de la Arena', en: 'Los Gigantes / Playa de la Arena', es: 'Los Gigantes / Playa de la Arena' },

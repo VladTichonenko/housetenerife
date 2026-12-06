@@ -259,7 +259,7 @@ function replyMismatchesLanguage(text, lang) {
     const detected = detectLanguageFromText(body);
     if (
       detected !== 'en' &&
-      ['pl', 'de', 'fr', 'es', 'nl', 'pt', 'it', 'tr', 'ru', 'uk'].includes(detected) &&
+      ['pl', 'cs', 'de', 'fr', 'es', 'nl', 'pt', 'it', 'tr', 'ru', 'uk'].includes(detected) &&
       isStrongLanguageSignal(body, detected)
     ) {
       return true;

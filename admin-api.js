@@ -528,6 +528,91 @@ function registerAdminRoutes(app, state) {
     }
   });
 
+  /** Ручной отчёт по диалогу → WhatsApp менеджера (MANAGER_REPORT_WHATSAPP). */
+  app.post('/api/admin/chats/:chatId/report', requireAdmin, async (req, res) => {
+    try {
+      const chatId = decodeURIComponent(req.params.chatId);
+      const {
+        queueManagerDialogReport,
+        managerWhatsAppChatId,
+        reportsEnabled,
+        loadFullHistory,
+      } = require('./manager-dialog-report');
+      if (!reportsEnabled()) {
+        return res.status(503).json({
+          success: false,
+          message: 'Отчёты выключены (MANAGER_DIALOG_REPORTS=0)',
+        });
+      }
+      const target = managerWhatsAppChatId();
+      if (!target) {
+        return res.status(503).json({
+          success: false,
+          message: 'Не задан номер для отчёта (MANAGER_REPORT_WHATSAPP)',
+        });
+      }
+
+      const client = getClient(chatId);
+      const language = String(client?.language || req.body?.language || 'ru').slice(0, 8);
+      const properties = getInterestedProperties(chatId, language) || [];
+      let discussed = [];
+      try {
+        const { getDiscussedProperties } = require('./property-interest');
+        discussed = getDiscussedProperties(chatId, language) || [];
+      } catch {
+        discussed = [];
+      }
+
+      let clientName = String(client?.name || '').trim();
+      try {
+        const { extractClientName } = require('./handoff-pending');
+        const hist = loadFullHistory(chatId);
+        for (let i = hist.length - 1; i >= 0; i -= 1) {
+          if (hist[i]?.sender !== 'user') continue;
+          const spoken = extractClientName(hist[i].text || '');
+          if (spoken) {
+            clientName = spoken;
+            break;
+          }
+        }
+      } catch {
+        /* keep client.name */
+      }
+
+      const result = await queueManagerDialogReport({
+        chatId,
+        trigger: 'admin_manual',
+        language,
+        clientName,
+        properties,
+        discussedProperties: discussed,
+        conversationHistory: loadFullHistory(chatId),
+        force: true,
+        preview: String(req.body?.preview || '').slice(0, 300),
+      });
+
+      if (!result) {
+        return res.status(500).json({
+          success: false,
+          message: 'Не удалось сформировать отчёт',
+        });
+      }
+
+      const digits = String(target).replace(/@c\.us$/i, '');
+      res.json({
+        success: true,
+        waSent: Boolean(result.waSent),
+        target: `+${digits}`,
+        preview: String(result.waText || result.summary || '').slice(0, 400),
+        message: result.waSent
+          ? `Отчёт отправлен в WhatsApp на +${digits}`
+          : `Отчёт сформирован, но WhatsApp ещё не готов — проверьте сессию. Номер: +${digits}`,
+      });
+    } catch (e) {
+      res.status(500).json({ success: false, message: e.message });
+    }
+  });
+
   app.get('/api/admin/handoffs', requireAdmin, (req, res) => {
     try {
       let filter = req.query.filter || 'open';

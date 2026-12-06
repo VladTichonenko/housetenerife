@@ -4,6 +4,7 @@ import KnowledgeArticlesTab from './KnowledgeArticlesTab';
 import KnowledgeMainTab from './KnowledgeMainTab';
 import KnowledgeTopicsTab from './KnowledgeTopicsTab';
 import KnowledgeContactsTab from './KnowledgeContactsTab';
+import KnowledgePropertiesTab from './KnowledgePropertiesTab';
 import KnowledgeJsonTab from './KnowledgeJsonTab';
 
 const TABS = [
@@ -11,6 +12,7 @@ const TABS = [
   { id: 'main', label: 'Основное' },
   { id: 'topics', label: 'Темы' },
   { id: 'contacts', label: 'Контакты' },
+  { id: 'properties', label: 'Объекты' },
   { id: 'json', label: 'Полный JSON' }
 ];
 
@@ -127,7 +129,8 @@ export default function KnowledgeSection({ showToast }) {
       <div className="card card--info">
         <p className="card__desc">
           Бот <strong>обязан</strong> опираться на эту базу при каждом ответе. Изменения применяются
-          сразу — при следующем сообщении в WhatsApp.
+          сразу — при следующем сообщении в WhatsApp и в чате на сайте. Вкладка «Объекты» — каталог
+          объявлений с housetenerife.eu; ссылка на объект из сообщения клиента — ключ поиска.
         </p>
       </div>
 
@@ -160,6 +163,7 @@ export default function KnowledgeSection({ showToast }) {
       {tab === 'contacts' && (
         <KnowledgeContactsTab contacts={knowledge.contacts} onChange={(v) => patch('contacts', v)} />
       )}
+      {tab === 'properties' && <KnowledgePropertiesTab />}
       {tab === 'json' && (
         <KnowledgeJsonTab
           jsonText={jsonText}
@@ -169,16 +173,18 @@ export default function KnowledgeSection({ showToast }) {
         />
       )}
 
-      <div className="actions-bar">
-        {updatedAt && (
-          <span className="actions-bar__hint">
-            Обновлено: {new Date(updatedAt).toLocaleString('ru-RU')}
-          </span>
-        )}
-        <button type="button" className="btn btn--primary" onClick={handleSave} disabled={saving}>
-          {saving ? 'Сохранение…' : 'Сохранить базу знаний'}
-        </button>
-      </div>
+      {tab !== 'properties' && (
+        <div className="actions-bar">
+          {updatedAt && (
+            <span className="actions-bar__hint">
+              Обновлено: {new Date(updatedAt).toLocaleString('ru-RU')}
+            </span>
+          )}
+          <button type="button" className="btn btn--primary" onClick={handleSave} disabled={saving}>
+            {saving ? 'Сохранение…' : 'Сохранить базу знаний'}
+          </button>
+        </div>
+      )}
     </>
   );
 }

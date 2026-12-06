@@ -174,6 +174,12 @@ export const api = {
       body: '{}',
       timeoutMs: 120000,
     }),
+  createChatReport: (chatId) =>
+    request(`/api/admin/chats/${encodeURIComponent(chatId)}/report`, {
+      method: 'POST',
+      body: '{}',
+      timeoutMs: 120000,
+    }),
   getHandoffs: ({ page = 1, limit = 24, q = '', filter = 'all', managerId = '' } = {}) => {
     const params = new URLSearchParams({
       page: String(page),

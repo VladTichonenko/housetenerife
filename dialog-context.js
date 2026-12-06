@@ -49,7 +49,7 @@ const INVEST_PURPOSE_RE =
   /инвест|invest|inversi[oó]n|anlage|investissement|доход|аренд|rental|alquiler|miete|location|бизнес|business|negocio|geschäft|pour\s+investir|zum\s+investieren|инвест(?:иционн)?\s*проект|investment\s+project/i;
 
 const LIVING_PURPOSE_RE =
-  /для жизни|для себя|для семьи|личн(?:ой|ая)?\s+жизн|переезд|relocate|live in|residen|vivir|para vivir|wohnen|umzug|habiter|pour\s+vivre|zum\s+wohnen|déménagement|demenagement|holiday home|segunda residencia|second home|ferien|résidence secondaire|residence secondaire/i;
+  /для жизни|для себя|для семьи|личн(?:ой|ая)?\s+жизн|переезд|relocate|live in|residen|vivir|para vivir|wohnen|umzug|habiter|pour\s+vivre|zum\s+wohnen|déménagement|demenagement|holiday home|segunda residencia|second home|ferien|résidence secondaire|residence secondaire|(?:чтобы|хочу|хотел(?:а|и)?)\s+жить|жить\s+с\s+семь|семь(?:я|и|ей|ёй)|с\s+семь(?:ей|ёй)|family\s+of\s+\d+|with\s+(?:my\s+)?family|to\s+live(?:\s+with)?|para\s+(?:mi\s+)?familia|zum\s+wohnen|pour\s+habiter/i;
 
 /**
  * @param {string} text
@@ -204,7 +204,7 @@ function analyzeConversation(history, lang = 'ru', options = {}) {
 
   const continuingObject =
     wantsPhotos ||
-    /housetenerife\.eu(?:\/(?:ru|es|en|de|fr|pl|nl))?\/property\//i.test(lastUser) ||
+    /housetenerife\.eu(?:\/[a-z]{2})?\/property\//i.test(lastUser) ||
     /\/p\/HZ?\d+/i.test(lastUser) ||
     /\bHZ\d{2,6}\b/i.test(lastUser) ||
     /seguimos con|continue with|volv[ií]|wróci|this\s+(?:one|property|listing|apartment)|este\s+(?:piso|apartamento|objeto)|fotos de este|island\s*village/i.test(
@@ -839,12 +839,12 @@ function getInvestmentSelectionPreamble(lang) {
 function getEscalationInstruction(lang = 'ru') {
   const code = normalizeSalesLang(lang);
   if (code === 'ru') {
-    return `**ЭСКАЛАЦИЯ:** Клиент с жалобой или сложным запросом к специалисту. Спокойно и с эмпатией. Не спорь и не обещай юридически невозможное. Мягко предложи созвон 10–15 мин со специалистом/менеджером. Один вопрос да/нет.`;
+    return `**ЭСКАЛАЦИЯ:** Жалоба, долгое молчание («нет ответа / weeks ago»), сомнение что объект существует, или клиент поправляет район (Adeje ≠ Candelaria / La Caleta Adeje ≠ Güímar). Сначала коротко извинись и признай проблему. Если спор про локацию — подтверди район ТОЛЬКО по карточке/URL каталога, не спорь. Затем мягко предложи созвон 10–15 мин с менеджером. Один вопрос да/нет. Не оставляй без ответа.`;
   }
   if (code === 'es') {
-    return `**ESCALADO:** Hay queja o tema complejo de especialista. Mantén la calma y empatía. No discutas ni inventes promesas legales. Ofrece con suavidad una llamada de 10–15 min con un especialista/manager. Una pregunta sí/no.`;
+    return `**ESCALADO:** Queja, silencio largo, duda de que el inmueble exista, o corrección de zona (Adeje ≠ Candelaria / La Caleta Adeje ≠ Güímar). Discúlpate en breve. Si discute la ubicación — confirma solo con la ficha/URL del catálogo. Ofrece llamada de 10–15 min. Una pregunta sí/no.`;
   }
-  return `**ESCALATION:** The client raised a complaint or a complex specialist topic. Stay calm and empathetic. Do not argue or invent legal promises. Softly offer a 10–15 min call with a specialist/manager. One yes/no question. Reply in the dialog language only.`;
+  return `**ESCALATION:** Complaint, long silence («still no response / weeks ago»), «does this house exist?», or the client correcting location (Adeje / Mirador del Golf ≠ Candelaria; La Caleta Adeje ≠ La Caleta Güímar / Caletillas). Apologise briefly first. If location is disputed — confirm ONLY from the catalog card/URL; do not invent. Then softly offer a 10–15 min manager call. One yes/no question. Never leave them without a reply. Reply in the dialog language only.`;
 }
 
 function resolveStageInstruction(stage, dialog) {

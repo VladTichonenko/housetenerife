@@ -6287,14 +6287,47 @@ client.on('message_ack', () => {
 
 // ========== API ENDPOINTS ==========
 
+function resolveWebchatLanguageFallback(chatId, text, pageHint) {
+  // Только FALLBACK: если в сообщении ясный язык — он важнее телефона и страницы
+  // (+34, но пишет по-русски → отвечаем по-русски).
+  // Приоритет запасного: телефон клиента → язык страницы сайта.
+  let phoneLang = null;
+  try {
+    const { extractPhoneFromText } = require('./webchat-lead-notify');
+    const blobs = [
+      text,
+      ...getHistory(chatId)
+        .filter((m) => m.sender === 'user')
+        .map((m) => m.text)
+        .reverse(),
+    ];
+    for (const blob of blobs) {
+      const phone = extractPhoneFromText(blob);
+      if (phone?.e164) {
+        phoneLang = getLanguageFromPhone(phone.e164);
+        if (phoneLang) break;
+      }
+    }
+  } catch (e) {
+    console.warn('webchat phone language:', e.message);
+  }
+  const page = String(pageHint || '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+    .slice(0, 2);
+  const pageLang = page === 'be' ? 'ru' : page || null;
+  return phoneLang || pageLang || null;
+}
+
 async function processWebMessage({ chatId, text, pageUrl, pageTitle, languageHint }) {
   if (isAiDisabled(chatId)) {
-    const lang = languageHint || 'en';
+    const lang = resolveWebchatLanguageFallback(chatId, text, languageHint) || 'en';
     return { text: getTranslation(lang, 'error'), language: lang };
   }
 
   ensureHistoryHydrated(chatId);
-  const dialogLanguage = resolveDialogLanguage(chatId, text, languageHint || null);
+  const languageFallback = resolveWebchatLanguageFallback(chatId, text, languageHint);
+  const dialogLanguage = resolveDialogLanguage(chatId, text, languageFallback);
   const existing = getHistory(chatId);
 
   let pagePropertyUrl = '';
@@ -6508,7 +6541,7 @@ const server = app.listen(BOT_PORT, '0.0.0.0', async () => {
   const telegramReady = await telegramNotify.startTelegram(app, getServiceStatus);
   if (telegramReady.ok) {
     const delivered = await telegramNotify.sendAlert(
-      '🚀 <b>House Tenerife</b>: Telegram-алерты активны.\nWhatsApp-сообщения и отключения сессии будут приходить сюда.'
+      '🚀 <b>House Tenerife</b>: Telegram-алерты активны.\nСюда приходят выжимки диалогов, заявки, QR/сессия WhatsApp и ошибки — не каждое сообщение клиента.'
     );
     if (!delivered) {
       console.error('❌ Тестовый Telegram-алерт не доставлен — см. инструкции выше (/start → /whoami)');

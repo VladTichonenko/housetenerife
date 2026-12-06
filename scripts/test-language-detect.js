@@ -81,6 +81,11 @@ const CANONICAL = {
     'Hallo, wij willen een villa kopen om te wonen, budget 400000',
     'Bedankt, ik ben geïnteresseerd in dit object',
   ],
+  cs: [
+    'Dobrý den, hledám byt na Tenerife k bydlení, rozpočet 350000',
+    'Ahoj, chci koupit apartmán na investici',
+    'Dobrý den, zajímá mě nemovitost [Byt s 1 ložnicí] https://housetenerife.eu/cs/property/byt-s-1-loznici-v-costa-adeje-1229/',
+  ],
   uk: [
     'Добрий день, шукаю квартиру на Тенеріфе для життя',
     'Хочу інвестувати в нерухомість, бюджет 300 тисяч',
@@ -257,6 +262,65 @@ function main() {
       historyTexts: [],
       fallback: 'pl',
     }) === 'en'
+  );
+
+  console.log('\n6) Webchat: контакт + телефон + язык страницы / сообщения');
+  check(
+    'контакт на EN-странице с +420 → fallback CS',
+    resolveConversationLanguage({
+      sticky: null,
+      currentText: 'Name: Jana\nPhone: +420 777 111 222',
+      historyTexts: [],
+      fallback: 'cs',
+    }) === 'cs'
+  );
+  check(
+    'после контакта чешский интерес перебивает sticky EN',
+    resolveConversationLanguage({
+      sticky: 'en',
+      currentText:
+        'Dobrý den, zajímá mě nemovitost [Byt] https://housetenerife.eu/cs/property/byt-s-1-loznici-v-costa-adeje-1229/',
+      historyTexts: ['Name: Jana\nPhone: +420 777 111 222'],
+      fallback: 'cs',
+    }) === 'cs'
+  );
+  check(
+    'RU интерес перебивает страницу EN',
+    resolveConversationLanguage({
+      sticky: 'en',
+      currentText:
+        'Здравствуйте, меня интересует объект [Квартира] https://housetenerife.eu/ru/property/1-komnatnaya-kvartira-v-kosta-adehe-1229/',
+      historyTexts: [],
+      fallback: 'en',
+    }) === 'ru'
+  );
+  check(
+    'короткий ok держит CS после чешского диалога',
+    resolveConversationLanguage({
+      sticky: 'cs',
+      currentText: 'ok',
+      historyTexts: ['Dobrý den, hledám byt na Tenerife'],
+      fallback: 'en',
+    }) === 'cs'
+  );
+  check(
+    '+34 (es) но пишет по-русски → RU',
+    resolveConversationLanguage({
+      sticky: 'es',
+      currentText:
+        'Здравствуйте, меня интересует объект [Квартира] https://housetenerife.eu/ru/property/1-komnatnaya-kvartira-v-kosta-adehe-1229/',
+      historyTexts: ['Nombre: Ivan\nTeléfono: +34 600 111 222'],
+      fallback: 'es',
+    }) === 'ru'
+  );
+  check(
+    '+34 sticky es + русский вопрос → RU',
+    resolveConversationLanguage({
+      sticky: 'es',
+      currentText: 'Сколько стоит и есть ли парковка у этого объекта?',
+      historyTexts: [],
+      fallback: 'es',
+    }) === 'ru'
   );
 
   console.log('\n────────────────────────────');
