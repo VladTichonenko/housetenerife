@@ -791,6 +791,21 @@ function detectMicroAreas(text, lang = 'ru', options = {}) {
     if (idx >= 0) groupIds.splice(idx, 1);
     if (!groupIds.includes('santa_cruz')) groupIds.push('santa_cruz');
   }
+  // Жалоба/уточнение «вы сказали Adeje, а maps показывает Candelaria» —
+  // восточное побережье не добавляем как критерий поиска рядом с Adeje.
+  const locationContrast =
+    /(?:you\s+said|told\s+me|mentioned|maps?\s+shows?|google\s+maps?|or\s+(?:is\s+it\s+)?|vs\.?|versus|instead\s+of|wrong|mistake|confusion|clarify|not\s+in|≠)/i.test(
+      lower
+    );
+  if (
+    locationContrast &&
+    eastCaletaHint &&
+    adejeCaletaHint &&
+    groupIds.includes('costa_adeje')
+  ) {
+    const idx = groupIds.indexOf('santa_cruz');
+    if (idx >= 0) groupIds.splice(idx, 1);
+  }
 
   const hasSpecific = groupIds.length > 0;
   const label = formatMicroAreaLabel(groupIds, broadIds, lang);

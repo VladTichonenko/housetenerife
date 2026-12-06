@@ -355,7 +355,7 @@ function scoreStopWords(words) {
 
 /** Топонимы / районы — не сигнал языка (Puerto de la Cruz ≠ español). */
 const PLACE_NAME_NEUTRAL_RE =
-  /\b(?:puerto\s+de\s+la\s+cruz|costa\s+adeje|los\s+cristianos|las\s+am[eé]ricas|golf\s+del\s+sur|el\s+m[eé]dano|palm[-\s]?mar|los\s+gigantes|santa\s+cruz|la\s+laguna|la\s+orotava|callao\s+salvaje|playa\s+para[ií]so|el\s+duque|puerto\s+ban[uú]s|nueva\s+andaluc[ií]a|sant\s+antoni|santa\s+eulalia|es\s+cubells|dubai\s+marina|palm\s+jumeirah|business\s+bay|tenerife|marbella|barcelona|m[aá]laga|ibiza|dubai|adeje|arona|fanabe|torviscas)\b/gi;
+  /\b(?:puerto\s+de\s+la\s+cruz|costa\s+adeje|los\s+cristianos|las\s+am[eé]ricas|golf\s+del\s+sur|el\s+m[eé]dano|palm[-\s]?mar|los\s+gigantes|santa\s+cruz|la\s+laguna|la\s+orotava|callao\s+salvaje|playa\s+para[ií]so|el\s+duque|mirador\s+del\s+golf|candelaria|caletillas|g[uü][ií]?mar|la\s+caleta(?:\s+de\s+g[uü][ií]?mar)?|puerto\s+ban[uú]s|nueva\s+andaluc[ií]a|sant\s+antoni|santa\s+eulalia|es\s+cubells|dubai\s+marina|palm\s+jumeirah|business\s+bay|tenerife|marbella|barcelona|m[aá]laga|ibiza|dubai|adeje|arona|fanabe|torviscas)\b/gi;
 
 function stripPlaceNames(text) {
   return String(text || '')
@@ -743,7 +743,10 @@ function detectLanguageFromText(text) {
     if (short) return short;
   }
 
-  const scriptLang = detectByScript(detectBody);
+  // Топонимы с диакритикой (Güímar, Médano) не должны давать DE/ES по скрипту.
+  const bodyWithoutPlaces = stripPlaceNames(detectBody) || detectBody;
+
+  const scriptLang = detectByScript(bodyWithoutPlaces);
   // detectByScript уже фильтрует ложные срабатывания (é ES vs FR, ï NL vs FR…)
   if (scriptLang) {
     return scriptLang;
@@ -754,7 +757,7 @@ function detectLanguageFromText(text) {
     return 'en';
   }
 
-  const signalText = stripPlaceNames(detectBody) || detectBody;
+  const signalText = bodyWithoutPlaces;
   const signalWords = tokenize(signalText);
   const scores = scoreStopWords(signalWords.length ? signalWords : words);
   // Обнуляем вклад сверхчастых артиклей без глаголов — иначе ES побеждает на топонимах

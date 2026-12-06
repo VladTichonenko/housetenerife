@@ -255,12 +255,16 @@ function replyMismatchesLanguage(text, lang) {
   if (RU_MARKER_RE.test(body)) return true;
 
   if (salesLang === 'en') {
-    if (ES_MARKER_RE.test(body) || /¿/.test(body)) return true;
-    const detected = detectLanguageFromText(body);
+    // Заголовки карточек каталога часто на ES («Villa en Roque…») — не считать это сменой языка.
+    const bodyNoCatalogTitles = body
+      .replace(/•\s*\*[^*]+\*/g, ' ')
+      .replace(/\*[^*]{3,120}\*/g, ' ');
+    if (ES_MARKER_RE.test(bodyNoCatalogTitles) || /¿/.test(bodyNoCatalogTitles)) return true;
+    const detected = detectLanguageFromText(bodyNoCatalogTitles);
     if (
       detected !== 'en' &&
       ['pl', 'cs', 'de', 'fr', 'es', 'nl', 'pt', 'it', 'tr', 'ru', 'uk'].includes(detected) &&
-      isStrongLanguageSignal(body, detected)
+      isStrongLanguageSignal(bodyNoCatalogTitles, detected)
     ) {
       return true;
     }

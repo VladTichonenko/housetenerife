@@ -141,7 +141,7 @@ function wantsEscalation(text) {
 
   /** Долгое молчание / «это бред» / сомнение что объект существует — сразу к человеку. */
   const frustratedSilence =
-    /(?:still\s+no\s+response|no\s+response|no\s+reply|never\s+(?:heard|got|received)|waiting\s+(?:for\s+)?(?:a\s+)?(?:reply|response|answer)|contacted\s+you\s+\d+\s+(?:day|week|month)|weeks?\s+ago|what(?:['’]?s|\s+is)\s+going\s+on|does\s+this\s+(?:house|property|listing|villa|apartment)\s+actually\s+exist|is\s+this\s+(?:house|property|listing)\s+real|this\s+is\s+nonsense|with\s+respect\s+this\s+is|you(?:['’]?re|\s+are)\s+confused|someone\s+is\s+confused|nowhere\s+near|wrong\s+(?:location|area|place|address|town)|не\s+отвечаете|нет\s+ответа|жду\s+ответа|две\s+недели|неделю\s+назад|это\s+(?:бред|ерунда|чушь)|объект\s+вообще\s+существует|развод(?:иловк)?|где\s+вы\s+пропали)/i.test(
+    /(?:still\s+no\s+response|no\s+response|no\s+reply|never\s+(?:heard|got|received)|waiting\s+(?:for\s+)?(?:a\s+)?(?:reply|response|answer)|contacted\s+you\s+\d+\s+(?:day|week|month)|weeks?\s+ago|what(?:['’]?s|\s+is)\s+going\s+on|does\s+this\s+(?:house|property|listing|villa|apartment)\s+actually\s+exist|is\s+this\s+(?:house|property|listing)\s+real|this\s+is\s+nonsense|this\s+is\s+wrong|with\s+respect\s+this\s+is|you(?:['’]?re|\s+are)\s+confused|someone\s+is\s+confused|nowhere\s+near|wrong\s+(?:location|area|place|address|town)|(?:google\s+)?maps?\s+shows?|не\s+отвечаете|нет\s+ответа|жду\s+ответа|две\s+недели|неделю\s+назад|это\s+(?:бред|ерунда|чушь)|объект\s+вообще\s+существует|развод(?:иловк)?|где\s+вы\s+пропали)/i.test(
       s
     );
 

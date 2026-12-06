@@ -188,7 +188,7 @@ function detectMortgagePreference(text) {
   const s = String(text || '').toLowerCase();
 
   const noMortgage =
-    /без\s+(?:ипотек|кредит)|наличными|своими\s+средств|не\s+нужн[а-яё]*\s+(?:кредит|ипотек)|(?:ипотек[а-яё]*|кредит[а-яё]*|mortgage|hipoteca)\s+не\s+нужн|cash\s+only|полная\s+оплата|100\s*%|только\s+сво|все\s+(?:своими|наличн|деньг)|полностью\s+(?:своими|наличн)|all\s+cash|sin\s+hipoteca|ohne\s+hypothek|sans\s+cr[eé]dit|no\s+(?:necesito\s+)?(?:hipoteca|mortgage)|don'?t\s+need\s+(?:a\s+)?mortgage/i.test(
+    /без\s+(?:ипотек|кредит)|наличными|своими\s+средств|не\s+нужн[а-яё]*\s+(?:кредит|ипотек)|(?:ипотек[а-яё]*|кредит[а-яё]*|mortgage|hipoteca)\s+не\s+нужн|cash\s+only|full(?:y)?\s+cash|полная\s+оплата|100\s*%|только\s+сво|все\s+(?:своими|наличн|деньг)|полностью\s+(?:своими|наличн)|all\s+cash|sin\s+hipoteca|ohne\s+hypothek|sans\s+cr[eé]dit|no\s+(?:necesito\s+)?(?:hipoteca|mortgage)|don'?t\s+need\s+(?:a\s+)?mortgage/i.test(
       s
     );
   const yesMortgage =
@@ -225,7 +225,7 @@ function analyzeFinanceCapability(text, opts = {}) {
 
   // «весь миллион на руках» / «всё на руках» = оплата своими, ипотека не нужна
   const allCash =
-    /(?:все\s+(?:своими|наличн|деньг)|вся\s+сумм|весь\s+(?:бюджет|миллион|млн)|(?:весь|вся|всё|все)\s+.{0,35}на\s+руках|на\s+руках\s+(?:весь|вся|всё|все|полный)|полностью\s+(?:своими|наличн)|100\s*%|без\s+(?:ипотек|кредит)|наличными|только\s+сво|cash\s+only|all\s+cash|full\s+amount\s+(?:on\s+hand|available)|tout\s+cash|todo\s+(?:en\s+)?efectivo|volle\s+bar|sin\s+hipoteca|sans\s+(?:cr[eé]dit|hypoth[eè]que)|ohne\s+hypothek|полная\s+оплата)/i.test(
+    /(?:все\s+(?:своими|наличн|деньг)|вся\s+сумм|весь\s+(?:бюджет|миллион|млн)|(?:весь|вся|всё|все)\s+.{0,35}на\s+руках|на\s+руках\s+(?:весь|вся|всё|все|полный)|полностью\s+(?:своими|наличн)|100\s*%|без\s+(?:ипотек|кредит)|наличными|только\s+сво|cash\s+only|all\s+cash|full(?:y)?\s+cash|full\s+amount\s+(?:on\s+hand|available)|tout\s+cash|todo\s+(?:en\s+)?efectivo|volle\s+bar|sin\s+hipoteca|sans\s+(?:cr[eé]dit|hypoth[eè]que)|ohne\s+hypothek|полная\s+оплата)/i.test(
       combined
     );
   const partial =
