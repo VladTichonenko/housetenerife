@@ -2454,7 +2454,47 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
         }
         if (replyMismatchesLanguage(repairedRetry, userLanguage)) {
           console.error(`🛑 Retry на неверном языке заблокирован (${userLanguage})`);
-          repairedRetry = buildLanguageSafetyReply(userLanguage);
+          let retryUrls = Array.isArray(catalogUrls) ? [...catalogUrls] : [];
+          if (
+            !retryUrls.length &&
+            (dialog.hasBudget || dialog.ignoreBudget) &&
+            (dialog.financeReadyForListings || dialog.ignoreBudget)
+          ) {
+            const budget = dialog.ignoreBudget
+              ? { minPrice: null, maxPrice: null }
+              : dialog.budget && (dialog.budget.minPrice != null || dialog.budget.maxPrice != null)
+                ? dialog.budget
+                : extractBudgetRange(dialog.allUserText);
+            const fallback = searchForContext(
+              buildCatalogSearchQuery(conversationHistory) || dialog.allUserText,
+              8,
+              {
+                minPrice: budget.minPrice,
+                maxPrice: budget.maxPrice,
+                priceTarget: dialog.ignoreBudget ? null : derivePriceTarget(budget),
+                propertyTypes: dialog.propertyTypes,
+                businessSectors: dialog.businessSectors,
+                macroRegions: dialog.macroRegions,
+                microAreaGroupIds: dialog.microAreaGroupIds || [],
+                microDetection: dialog.microAreas,
+                lang: userLanguage,
+                contextText: dialog.allUserText,
+                allowBudgetFallback: true,
+                allowTypeFamilyFallback: true,
+              }
+            );
+            retryUrls = Array.isArray(fallback.urls) ? fallback.urls : [];
+          }
+          const safeLangRetry = retryUrls.length
+            ? buildDeterministicListingsReply(
+                retryUrls,
+                userLanguage,
+                dialog,
+                retryRecentUrls,
+                { canonicalSiteOnly: true }
+              )
+            : '';
+          repairedRetry = safeLangRetry || buildLanguageSafetyReply(userLanguage);
         }
         if (options.chatId) {
           try {
