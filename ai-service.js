@@ -2193,23 +2193,55 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
       }
       if (replyMismatchesLanguage(reply, userLanguage)) {
         console.error(`🛑 Ответ на неверном языке заблокирован (${userLanguage})`);
-        // Если есть реальный каталог — лучше отдать подборку, чем «could not format».
-        const catalogFallback =
+        // Если воронка готова к подборке — лучше отдать каталог, чем «could not format».
+        const readyForCatalogFallback =
           !postPickStage &&
           (dialog.hasBudget || dialog.ignoreBudget) &&
-          urlsForRepair.length
+          (dialog.financeReadyForListings || dialog.ignoreBudget || listingStage);
+        if (readyForCatalogFallback && !urlsForRepair.length) {
+          const budget = dialog.ignoreBudget
+            ? { minPrice: null, maxPrice: null }
+            : dialog.budget && (dialog.budget.minPrice != null || dialog.budget.maxPrice != null)
+              ? dialog.budget
+              : extractBudgetRange(dialog.allUserText);
+          const fallback = searchForContext(
+            buildCatalogSearchQuery(conversationHistory) || dialog.allUserText,
+            8,
+            {
+              minPrice: budget.minPrice,
+              maxPrice: budget.maxPrice,
+              priceTarget: dialog.ignoreBudget ? null : derivePriceTarget(budget),
+              propertyTypes: dialog.propertyTypes,
+              businessSectors: dialog.businessSectors,
+              macroRegions: dialog.macroRegions,
+              microAreaGroupIds: dialog.microAreaGroupIds || [],
+              microDetection: dialog.microAreas,
+              lang: userLanguage,
+              contextText: dialog.allUserText,
+              allowBudgetFallback: true,
+              allowTypeFamilyFallback: true,
+            }
+          );
+          urlsForRepair = Array.isArray(fallback.urls) ? fallback.urls : [];
+          fallbackMeta.usedBudgetFallback = Boolean(fallback.usedBudgetFallback);
+          fallbackMeta.usedAreaFallback = Boolean(fallback.usedAreaFallback);
+          fallbackMeta.usedLastResortTypeFallback = Boolean(
+            fallback.usedLastResortTypeFallback
+          );
+        }
+        const catalogFallback =
+          readyForCatalogFallback && urlsForRepair.length
             ? buildDeterministicListingsReply(
                 urlsForRepair,
                 userLanguage,
                 dialog,
                 recentUrls,
-                fallbackMeta
+                { ...fallbackMeta, canonicalSiteOnly: true }
               )
             : '';
-        reply =
-          catalogFallback && !replyMismatchesLanguage(catalogFallback, userLanguage)
-            ? catalogFallback
-            : buildLanguageSafetyReply(userLanguage);
+        // Детерминированная подборка на целевом языке — доверяем билдеру
+        // (заголовки карточек могут содержать ES «Villa en…»).
+        reply = catalogFallback || buildLanguageSafetyReply(userLanguage);
       }
     }
 
