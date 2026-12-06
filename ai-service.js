@@ -1718,7 +1718,9 @@ async function askAICore(conversationHistory, userLanguage = 'ru', options = {})
           ? buildProfileAnalysisSeed(previousProfile)
           : null;
       if (profileSeed) analysisHistory = [profileSeed, ...analysisHistory];
-      dialog = analyzeConversation(analysisHistory, userLanguage, dialogOpts);
+      // Критерии воронки — всегда по полной истории чата. analysisHistory может
+      // быть урезан topic-memory (ложный start_topic) и тогда теряются villa/район.
+      dialog = analyzeConversation(conversationHistory, userLanguage, dialogOpts);
       userProfile = updateUserProfileFromConversation(
         options.chatId,
         conversationHistory,

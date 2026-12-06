@@ -172,11 +172,20 @@ function getShareUrl(item, lang) {
   const l = normalizeLang(lang);
   const base = getPublicBase();
 
+  const localizedUrl = stripInvalidEnPrefix(
+    getLocalizedItem(item, l).url || item.url || ''
+  );
+  // В чат-подборке предпочитаем канонический URL карточки на сайте —
+  // short-link /p/HZ… ломает webchat-гарды и превью не хуже.
+  if (/housetenerife\.eu\/(?:[a-z]{2}\/)?property\//i.test(localizedUrl)) {
+    return localizedUrl;
+  }
+
   if (l === 'en' && base && item.id && hasEnglishCatalogCopy(item)) {
     return `${base}/p/${encodeURIComponent(item.id)}?lang=en`;
   }
 
-  return getLocalizedItem(item, l).url || item.url || '';
+  return localizedUrl;
 }
 
 /**
