@@ -29,6 +29,7 @@ const { getSearchingListingsMessage } = require('./sales-localization');
 const { registerAdminRoutes } = require('./admin-api');
 const { setupAdminPanel, getAdminPanelStatus } = require('./admin-panel');
 const { registerWebchatRoutes } = require('./webchat-api');
+const { registerChecklistLeadRoutes } = require('./checklist-lead');
 const {
   resolveMessageText,
   isPermanentNonText,
@@ -6410,6 +6411,13 @@ async function processWebMessage({ chatId, text, pageUrl, pageTitle, languageHin
 }
 
 registerWebchatRoutes(app, { processWebMessage });
+
+registerChecklistLeadRoutes(app, {
+  sendWhatsApp: async (chatId, text) => {
+    if (!botReady || !client) throw new Error('WhatsApp не готов');
+    await client.sendMessage(chatId, text, { sendSeen: false });
+  },
+});
 
 /**
  * GET /health — healthcheck Railway (синхронный, без Puppeteer)
